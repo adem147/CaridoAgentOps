@@ -1,5 +1,7 @@
 from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
 
+from schemas import ClinicalResponse
 from state import CardioAgentState
 
 
@@ -42,17 +44,45 @@ def reasoning_llm_agent(state: CardioAgentState) -> dict:
     return {"workflow_status": "ready_for_llm"}
 
 
+def output_guardrail_agent(state: CardioAgentState) -> dict:
+    """Validate the future LLM response before it leaves the workflow."""
+    llm_response = state.get("llm_response")
+
+    if llm_response is None:
+        return {
+            "guardrail_status": "pending",
+            "workflow_status": "awaiting_llm_output",
+        }
+
+    try:
+        validated_response = ClinicalResponse.model_validate(llm_response)
+    except ValidationError as error:
+        return {
+            "guardrail_status": "failed",
+            "validation_errors": error.errors(include_url=False),
+            "workflow_status": "validation_failed",
+        }
+
+    return {
+        "guardrail_status": "passed",
+        "validated_response": validated_response.model_dump(),
+        "workflow_status": "validated",
+    }
+
+
 def build_graph():
-    """Build and compile the Audio -> RAG -> LLM workflow."""
+    """Build and compile the Audio -> RAG -> LLM -> Guardrail workflow."""
     workflow = StateGraph(CardioAgentState)
 
     workflow.add_node("audio_agent", audio_agent)
     workflow.add_node("knowledge_rag_agent", knowledge_rag_agent)
     workflow.add_node("reasoning_llm_agent", reasoning_llm_agent)
+    workflow.add_node("output_guardrail_agent", output_guardrail_agent)
 
     workflow.add_edge(START, "audio_agent")
     workflow.add_edge("audio_agent", "knowledge_rag_agent")
     workflow.add_edge("knowledge_rag_agent", "reasoning_llm_agent")
-    workflow.add_edge("reasoning_llm_agent", END)
+    workflow.add_edge("reasoning_llm_agent", "output_guardrail_agent")
+    workflow.add_edge("output_guardrail_agent", END)
 
     return workflow.compile()
