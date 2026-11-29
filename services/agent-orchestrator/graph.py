@@ -1,8 +1,13 @@
+import os
+
+import requests
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from schemas import ClinicalResponse
 from state import CardioAgentState
+
+VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://vector-db:8000")
 
 
 def audio_agent(state: CardioAgentState) -> dict:
@@ -24,7 +29,7 @@ def audio_agent(state: CardioAgentState) -> dict:
 
 
 def knowledge_rag_agent(state: CardioAgentState) -> dict:
-    """Create the query that will later be sent to Qdrant."""
+    """Search Service 2 for guideline chunks relevant to the current case."""
     question = state.get("question", "").strip()
 
     if question:
@@ -36,7 +41,27 @@ def knowledge_rag_agent(state: CardioAgentState) -> dict:
             f"{classification} heart-sound screening result."
         )
 
-    return {"rag_query": rag_query}
+    try:
+        response = requests.post(
+            f"{VECTOR_DB_URL}/search",
+            json={"query": rag_query, "limit": 3},
+            timeout=10,
+        )
+        response.raise_for_status()
+        retrieved_chunks = response.json()["results"]
+    except (requests.RequestException, KeyError, ValueError) as error:
+        return {
+            "rag_query": rag_query,
+            "retrieved_chunks": [],
+            "rag_error": str(error),
+            "workflow_status": "rag_retrieval_failed",
+        }
+
+    return {
+        "rag_query": rag_query,
+        "retrieved_chunks": retrieved_chunks,
+        "workflow_status": "rag_retrieval_complete",
+    }
 
 
 def reasoning_llm_agent(state: CardioAgentState) -> dict:

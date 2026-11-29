@@ -9,6 +9,8 @@ class CardioAgentState(TypedDict, total=False):
     question: str
     audio_context: str
     rag_query: str
+    retrieved_chunks: list[dict]
+    rag_error: str
     llm_response: dict
     validated_response: dict
     guardrail_status: str
