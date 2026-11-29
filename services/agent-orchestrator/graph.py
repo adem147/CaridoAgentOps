@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from schemas import ClinicalResponse
 from state import CardioAgentState
 
-VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://vector-db:8000")
+VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://localhost:8000")
 
 
 def audio_agent(state: CardioAgentState) -> dict:

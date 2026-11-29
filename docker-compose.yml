@@ -1,5 +1,6 @@
 version: '3.8'
 services:
+
   qdrant:
     image: qdrant/qdrant:v1.13.4
     ports:
@@ -23,6 +24,16 @@ services:
     build: ./services/api-gateway
     ports:
       - "80"
+  vector-db:
+    build: ./services/vector-db
+    environment:
+      - QDRANT_URL=http://qdrant:6333
+      - QDRANT_COLLECTION=esc_guidelines
+    ports:
+      - "8000:8000"
+    depends_on:
+      - qdrant
+
   data-processor:
     build: ./services/data-processor
     ports:

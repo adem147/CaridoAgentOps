@@ -5,7 +5,7 @@ from qdrant_client import QdrantClient
 from embedding_model import get_embedding_model
 
 
-QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
 COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "esc_guidelines")
 
 client = QdrantClient(url=QDRANT_URL)
