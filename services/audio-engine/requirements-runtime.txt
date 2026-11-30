@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+librosa
+numpy==1.26.4
+scipy
+scikit-learn==1.6.1
+joblib
+onnxruntime
+python-multipart

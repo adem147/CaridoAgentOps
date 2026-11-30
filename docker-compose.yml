@@ -1,45 +1,72 @@
 version: '3.8'
 services:
-  qdrant:
-    image: qdrant/qdrant:v1.13.4
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-    volumes:
-      - qdrant_storage:/qdrant/storage
-
-  ollama:
-    image: ollama/ollama:latest
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_models:/root/.ollama
-
-  auth-service:
-    build: ./services/auth-service
-    ports:
-      - "8080"
   api-gateway:
     build: ./services/api-gateway
     ports:
-      - "80"
-  data-processor:
-    build: ./services/data-processor
+      - "8000:8000"
+    environment:
+      RAG_URL: http://llm-server:8000
+      AUDIO_URL: http://audio-engine:8000
+      VECTOR_URL: http://vector-db:8000
+    depends_on:
+      - llm-server
+      - vector-db
+    restart: unless-stopped
+
+  llm-server:
+    build: ./services/llm-server
     ports:
-      - "80"
-  notification-service:
-    build: ./services/notification-service
+      - "8003:8000"
+    environment:
+      LLM_BASE_URL: http://127.0.0.1:8081/v1
+      LLM_MODEL_PATH: /models/qwen2.5-1.5b-instruct-q4_k_m.gguf
+      LLM_CTX: "4096"
+      CORPUS_DIR: /app/corpus
+      CHROMA_HOST: vector-db
+      CHROMA_PORT: "8000"
+      EMBED_BACKEND: onnx
+      RAG_TOP_K: "4"
+      RAG_MIN_SCORE: "0.40"
+    depends_on:
+      vector-db:
+        condition: service_healthy
+    volumes:
+      - ./services/llm-server/models:/models:ro
+      - ./services/llm-server/corpus:/app/corpus:ro
+    restart: unless-stopped
+
+  vector-db:
+    build: ./services/vector-db
     ports:
-      - "80"
-  user-service:
-    build: ./services/user-service
+      - "8004:8000"
+    volumes:
+      - ./services/vector-db/data:/data/chroma
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  audio-engine:
+    build: ./services/audio-engine
     ports:
-      - "80"
-  cardio-logic-service:
-    build: ./services/cardio-logic-service
+      - "8001:8000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+    restart: unless-stopped
+
+  mlflow-server:
+    build: ./services/mlflow-server
     ports:
-      - "80"
-volumes:
-  qdrant_storage:
-  ollama_models:
+      - "5000:5000"
+    volumes:
+      - ./services/mlflow-server/mlflow.db:/app/mlflow.db
+      - ./services/mlflow-server/data:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
 

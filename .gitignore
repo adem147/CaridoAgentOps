@@ -85,3 +85,15 @@ Thumbs.db
 
 #Data
 ourdataset
+/dataset/
+
+# Fine-tuning artifacts and local datasets
+services/llm-server/models/
+services/llm-server/data/
+services/llm-server/corpus/*
+!services/llm-server/corpus/README.md
+!services/llm-server/corpus/SOURCES.md
+services/llm-server/chroma/
+services/vector-db/data/
+services/llm-server/finetuning/data/
+services/mlflow-server/data/

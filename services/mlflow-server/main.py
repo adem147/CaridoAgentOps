@@ -14,31 +14,32 @@ def start_mlflow_server():
     print("--- Initializing MLflow Tracking Server ---")
 
     # Configuration for MLflow
-    # We use a local directory for the backend store and artifact store for simplicity.
-    # In production, these would be a Postgres DB and an S3 bucket.
-    backend_store_uri = "sqlite:///mlflow.db"
-    default_artifact_root = "artifacts"
+    # Keep the existing SQLite database and proxy artifacts through this server.
+    backend_store_uri = "sqlite:////app/mlflow.db"
+    artifacts_destination = "/app/artifacts"
     host = "0.0.0.0"
     port = "5000"
 
     # Command to start the MLflow server
     # --host 0.0.0.0 makes it accessible from outside the container
     # --backend-store-uri defines where the experiment data is saved
-    # --default-artifact-root defines where the actual model files go
+    # --artifacts-destination preserves the existing mlflow-artifacts:/ run URIs.
     cmd = [
         "mlflow", "server",
         "--host", host,
         "--port", port,
         "--backend-store-uri", backend_store_uri,
-        "--default-artifact-root", default_artifact_root,
-        "--no-frontend" # Optional: disable UI to save resources in CI
+        "--serve-artifacts",
+        "--artifacts-destination", artifacts_destination,
+        "--allowed-hosts",
+        "localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,mlflow-server,mlflow-server:5000",
     ]
 
     print(f"Executing: {' '.join(cmd)}")
 
     try:
         # Start the server as a subprocess
-        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen(cmd)
         print(f"MLflow server started successfully on port {port}...")
         return process
     except Exception as e:
