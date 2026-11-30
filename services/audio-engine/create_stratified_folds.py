@@ -19,6 +19,9 @@ def patient_id(file_path: Path) -> str:
 
 
 def create_folds(source_dir: Path, output_dir: Path, n_splits: int, seed: int) -> None:
+    if n_splits < 2:
+        raise ValueError("n_splits must be at least 2")
+
     records: list[Path] = []
     labels: list[int] = []
     groups: list[str] = []
@@ -33,6 +36,12 @@ def create_folds(source_dir: Path, output_dir: Path, n_splits: int, seed: int) -
 
     if not records:
         raise ValueError(f"No WAV files found below: {source_dir}")
+    unique_patients = set(groups)
+    if len(unique_patients) < n_splits:
+        raise ValueError(
+            f"n_splits={n_splits} requires at least {n_splits} patients; "
+            f"found {len(unique_patients)}"
+        )
     if output_dir.exists():
         raise FileExistsError(f"Output directory already exists: {output_dir}")
 
