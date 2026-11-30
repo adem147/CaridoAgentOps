@@ -17,16 +17,21 @@ PATHOLOGICAL_CLASS = 1
 NORMAL_CLASS = 0
 
 def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, model_name="DecisionTree"):
-    # SQLite is supported by current MLflow releases and works locally/Colab.
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
 
     # Create or select an experiment
     mlflow.set_experiment("CardioAgent_Experiments")
 
-    with mlflow.start_run():
+    with mlflow.start_run(run_name=model_name):
         mlflow.log_param("model", model_name)
         mlflow.log_param("max_depth", 10)
         mlflow.log_param("cross_validation_folds", n_folds)
+        mlflow.log_param("feature_mode", "all")
+        mlflow.log_param("class_weight", "none")
+        mlflow.set_tag("validation_method", "patient_grouped_cross_validation")
+        comparison_id = os.getenv("MLFLOW_COMPARISON_ID")
+        if comparison_id:
+            mlflow.set_tag("comparison_id", comparison_id)
 
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
@@ -160,10 +165,7 @@ def train_only_decision_tree(folds_dir: str | Path) -> AudioDecisionTree:
     print("\nConfusion Matrix (all held-out predictions):")
     print(confusion_matrix(y_true, y_pred))
 
-    try:
-        save_model_to_mlflow(**aggregate_metrics, n_folds=len(fold_dirs), model_name="DecisionTree")
-    except Exception as error:
-        print(f"MLflow logging skipped: {error}")
+    save_model_to_mlflow(**aggregate_metrics, n_folds=len(fold_dirs), model_name="DecisionTree")
 
     # Cross-validation models are only for evaluation.  This is the single
     # final tree to export or deploy after comparison with other models.
@@ -184,8 +186,5 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    try:
-        trained_model = train_only_decision_tree(args.dataset_dir)
-        print("\nCross-validation and final training successful.")
-    except Exception as e:
-        print(f"\nAn error occurred during training: {e}")
+    trained_model = train_only_decision_tree(args.dataset_dir)
+    print("\nCross-validation and final training successful.")

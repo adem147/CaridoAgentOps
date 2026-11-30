@@ -1,24 +1,20 @@
+import argparse
 import os
+from pathlib import Path
+from uuid import uuid4
+
 import mlflow
 import numpy as np
-import torch
-from sklearn.metrics import recall_score
-from sklearn.model_selection import train_test_split
-import onnx
-from skl2onnx import convert_sklearn
-from skl2onnx.common.data_types import FloatTensorType
-
-from models.decision_tree import AudioDecisionTree
-from models.svm import AudioSVM
-from models.custom_cnn import AudioCustomCNN
-from models.transfer_learning import AudioTransferLearning
-from models.transformer_cnn import AudioTransformerCNN
 
 # Pathological class is assumed to be 1
 PATHOLOGICAL_CLASS = 1
 
 def export_to_onnx(model, X_sample, path):
     """Exports model to ONNX format."""
+    import torch
+    from skl2onnx import convert_sklearn
+    from skl2onnx.common.data_types import FloatTensorType
+
     if hasattr(model, 'model') and hasattr(model.model, 'fit'): # Sklearn
         initial_type = [('float_input', FloatTensorType([None, X_sample.shape[1]]))]
         onx = convert_sklearn(model.model, initial_types=initial_type)
@@ -30,8 +26,19 @@ def export_to_onnx(model, X_sample, path):
 
 def run_benchmarks(X, y):
     """
-    Iterates through all models, logs to MLflow, and exports the best one.
+    Run the legacy single holdout benchmark and export its best model.
+
+    Use run_cross_validation_benchmarks for patient-aware model comparison.
     """
+    from sklearn.metrics import recall_score
+    from sklearn.model_selection import train_test_split
+
+    from models.custom_cnn import AudioCustomCNN
+    from models.decision_tree import AudioDecisionTree
+    from models.svm import AudioSVM
+    from models.transfer_learning import AudioTransferLearning
+    from models.transformer_cnn import AudioTransformerCNN
+
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment("audio_engine_benchmarking")
 
@@ -70,8 +77,123 @@ def run_benchmarks(X, y):
     export_to_onnx(best_model_obj, X_test, export_path)
     print(f"Exported {best_model_name} to {export_path}")
 
+
+def run_cross_validation_benchmarks(
+    folds_dir: str | Path,
+    cnn_epochs: int = 30,
+    cnn_batch_size: int = 64,
+    transformer_epochs: int = 10,
+    transformer_batch_size: int = 128,
+) -> str:
+    """Compare four models on identical folds and return the highest-recall model."""
+    tracking_uri = os.environ.setdefault("MLFLOW_TRACKING_URI", "http://localhost:5000")
+    from train_custom_cnn import train_only_custom_cnn
+    from train_decision_tree import train_only_decision_tree
+    from train_svm import train_only_svm
+    from train_transformer_cnn import train_only_transformer_cnn
+
+    comparison_id = uuid4().hex
+    previous_comparison_id = os.environ.get("MLFLOW_COMPARISON_ID")
+    os.environ["MLFLOW_COMPARISON_ID"] = comparison_id
+
+    print(f"Logging fold-aware comparisons to {tracking_uri}")
+    try:
+        train_only_decision_tree(folds_dir)
+        train_only_svm(folds_dir)
+        train_only_custom_cnn(
+            folds_dir,
+            epochs=cnn_epochs,
+            batch_size=cnn_batch_size,
+        )
+        train_only_transformer_cnn(
+            folds_dir,
+            epochs=transformer_epochs,
+            batch_size=transformer_batch_size,
+        )
+    finally:
+        if previous_comparison_id is None:
+            os.environ.pop("MLFLOW_COMPARISON_ID", None)
+        else:
+            os.environ["MLFLOW_COMPARISON_ID"] = previous_comparison_id
+
+    mlflow.set_tracking_uri(tracking_uri)
+    experiment = mlflow.get_experiment_by_name("CardioAgent_Experiments")
+    if experiment is None:
+        raise RuntimeError("MLflow experiment CardioAgent_Experiments was not found.")
+
+    runs = mlflow.search_runs(
+        experiment_ids=[experiment.experiment_id],
+        filter_string=f"tags.comparison_id = '{comparison_id}'",
+    )
+    expected_models = {"DecisionTree", "SVM", "CustomCNN", "TransformerCNN"}
+    completed_runs = runs[runs["status"] == "FINISHED"] if not runs.empty else runs
+    actual_models = (
+        set(completed_runs["params.model"].dropna())
+        if not completed_runs.empty and "params.model" in completed_runs
+        else set()
+    )
+    missing_models = expected_models - actual_models
+    if missing_models:
+        raise RuntimeError(
+            f"MLflow comparison {comparison_id} is missing completed runs for: "
+            f"{', '.join(sorted(missing_models))}"
+        )
+    required_metrics = {
+        "metrics.pathological_recall",
+        "metrics.accuracy",
+        "metrics.normal_recall",
+    }
+    missing_metrics = required_metrics - set(completed_runs.columns)
+    if missing_metrics:
+        raise RuntimeError(
+            "MLflow comparison is missing metrics: "
+            f"{', '.join(sorted(missing_metrics))}"
+        )
+    if completed_runs[list(required_metrics)].isna().any().any():
+        raise RuntimeError(f"MLflow comparison {comparison_id} has incomplete metric values.")
+
+    ranked_runs = completed_runs.sort_values(
+        "metrics.pathological_recall",
+        ascending=False,
+    )
+    print("\n--- Patient-grouped comparison (ranked by abnormal recall) ---")
+    for _, run in ranked_runs.iterrows():
+        print(
+            f"{run['params.model']}: abnormal_recall={run['metrics.pathological_recall']:.4f}, "
+            f"accuracy={run['metrics.accuracy']:.4f}, "
+            f"normal_recall={run['metrics.normal_recall']:.4f}"
+        )
+    best_model = str(ranked_runs.iloc[0]["params.model"])
+    print(f"\nBest algorithm by abnormal recall: {best_model}")
+    return best_model
+
+
 if __name__ == "__main__":
-    # Mock data for standalone execution
-    X_mock = np.random.rand(100, 150)
-    y_mock = np.random.randint(0, 2, 100)
-    run_benchmarks(X_mock, y_mock)
+    from train_decision_tree import DEFAULT_FOLDS_DIR
+
+    parser = argparse.ArgumentParser(
+        description=(
+            "Compare DecisionTree, SVM, CustomCNN, and TransformerCNN "
+            "on shared patient-aware folds."
+        )
+    )
+    parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_FOLDS_DIR)
+    parser.add_argument(
+        "--tracking-uri",
+        default=os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"),
+    )
+    parser.add_argument("--cnn-epochs", type=int, default=30)
+    parser.add_argument("--cnn-batch-size", type=int, default=64)
+    parser.add_argument("--transformer-epochs", type=int, default=10)
+    parser.add_argument("--transformer-batch-size", type=int, default=128)
+    args = parser.parse_args()
+
+    os.environ["MLFLOW_TRACKING_URI"] = args.tracking_uri
+    best_model = run_cross_validation_benchmarks(
+        args.dataset_dir,
+        cnn_epochs=args.cnn_epochs,
+        cnn_batch_size=args.cnn_batch_size,
+        transformer_epochs=args.transformer_epochs,
+        transformer_batch_size=args.transformer_batch_size,
+    )
+    print(f"Open http://localhost:5000 to inspect the MLflow comparison. Winner: {best_model}")

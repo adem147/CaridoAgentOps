@@ -19,15 +19,31 @@ CLASS_LABELS = {"normal": NORMAL_CLASS, "abnormal": PATHOLOGICAL_CLASS}
 DEFAULT_FOLDS_DIR = Path(__file__).resolve().parents[2] / "ourdataset" / "five_folds"
 
 
-def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, model_name="CustomCNN"):
-    # SQLite is supported by current MLflow releases and works locally/Colab.
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
+def save_model_to_mlflow(
+    pathological_recall,
+    normal_recall,
+    accuracy,
+    n_folds,
+    model_name="CustomCNN",
+    learning_rate=0.001,
+    epochs=30,
+    batch_size=64,
+):
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment("CardioAgent_Experiments")
 
-    with mlflow.start_run():
+    with mlflow.start_run(run_name=model_name):
         mlflow.log_param("model", model_name)
-        mlflow.log_param("learning_rate", 0.001)
+        mlflow.log_param("learning_rate", learning_rate)
+        mlflow.log_param("epochs", epochs)
+        mlflow.log_param("batch_size", batch_size)
         mlflow.log_param("cross_validation_folds", n_folds)
+        mlflow.log_param("feature_mode", "mfcc")
+        mlflow.log_param("class_weight", "balanced")
+        mlflow.set_tag("validation_method", "patient_grouped_cross_validation")
+        comparison_id = os.getenv("MLFLOW_COMPARISON_ID")
+        if comparison_id:
+            mlflow.set_tag("comparison_id", comparison_id)
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
         mlflow.log_metric("normal_recall", normal_recall)
@@ -156,10 +172,14 @@ def train_only_custom_cnn(
     print("\nConfusion Matrix (all held-out predictions):")
     print(confusion_matrix(y_true, y_pred))
 
-    try:
-        save_model_to_mlflow(**aggregate_metrics, n_folds=len(fold_dirs), model_name="CustomCNN")
-    except Exception as error:
-        print(f"MLflow logging skipped: {error}")
+    save_model_to_mlflow(
+        **aggregate_metrics,
+        n_folds=len(fold_dirs),
+        model_name="CustomCNN",
+        learning_rate=learning_rate,
+        epochs=epochs,
+        batch_size=batch_size,
+    )
 
     final_X = np.concatenate([X for _, X, _ in datasets])
     final_y = np.concatenate([y for _, _, y in datasets])
@@ -188,13 +208,10 @@ if __name__ == "__main__":
     parser.add_argument("--learning-rate", type=float, default=0.001)
     args = parser.parse_args()
 
-    try:
-        trained_model = train_only_custom_cnn(
-            args.dataset_dir,
-            epochs=args.epochs,
-            batch_size=args.batch_size,
-            learning_rate=args.learning_rate,
-        )
-        print("\nCross-validation and final training successful.")
-    except Exception as error:
-        print(f"\nAn error occurred during training: {error}")
+    trained_model = train_only_custom_cnn(
+        args.dataset_dir,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        learning_rate=args.learning_rate,
+    )
+    print("\nCross-validation and final training successful.")
