@@ -12,6 +12,7 @@ class CardioAgentState(TypedDict, total=False):
     retrieved_chunks: list[dict]
     rag_error: str
     llm_response: dict
+    llm_error: str
     validated_response: dict
     guardrail_status: str
     validation_errors: list[dict]

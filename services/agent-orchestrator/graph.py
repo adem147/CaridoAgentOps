@@ -1,4 +1,5 @@
 import os
+import json
 
 import requests
 from langgraph.graph import END, START, StateGraph
@@ -8,6 +9,8 @@ from schemas import ClinicalResponse
 from state import CardioAgentState
 
 VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://localhost:8000")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
 
 
 def audio_agent(state: CardioAgentState) -> dict:
@@ -65,8 +68,60 @@ def knowledge_rag_agent(state: CardioAgentState) -> dict:
 
 
 def reasoning_llm_agent(state: CardioAgentState) -> dict:
-    """Mark the handoff point for the future local Ollama call."""
-    return {"workflow_status": "ready_for_llm"}
+    """Ask the local Ollama model for a schema-constrained RAG response."""
+    retrieved_chunks = state.get("retrieved_chunks", [])
+
+    if not retrieved_chunks:
+        return {
+            "llm_error": "No guideline evidence was retrieved; skipping LLM generation.",
+            "workflow_status": "llm_skipped_no_evidence",
+        }
+
+    evidence = [
+        {
+            "source": chunk.get("source"),
+            "chunk_index": chunk.get("chunk_index"),
+            "text": chunk.get("text"),
+        }
+        for chunk in retrieved_chunks
+    ]
+    case_context = {
+        "audio_context": state.get("audio_context"),
+        "question": state.get("question"),
+        "guideline_evidence": evidence,
+    }
+    system_prompt = (
+        "You are a clinical decision-support assistant. Use only the supplied "
+        "guideline evidence. Do not diagnose, do not invent sources, and state "
+        "limitations clearly. Return JSON that matches the requested schema."
+    )
+
+    try:
+        response = requests.post(
+            f"{OLLAMA_URL}/api/chat",
+            json={
+                "model": OLLAMA_MODEL,
+                "stream": False,
+                "format": ClinicalResponse.model_json_schema(),
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": json.dumps(case_context)},
+                ],
+            },
+            timeout=120,
+        )
+        response.raise_for_status()
+        llm_response = json.loads(response.json()["message"]["content"])
+    except (requests.RequestException, KeyError, ValueError) as error:
+        return {
+            "llm_error": str(error),
+            "workflow_status": "llm_generation_failed",
+        }
+
+    return {
+        "llm_response": llm_response,
+        "workflow_status": "llm_generation_complete",
+    }
 
 
 def output_guardrail_agent(state: CardioAgentState) -> dict:
