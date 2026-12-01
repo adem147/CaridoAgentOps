@@ -24,7 +24,7 @@ async def predict(file: UploadFile = File(...), window_size: int = 2):
         windows = get_windows(resampled, window_size)
         first_window = next(windows)
 
-        features = extract_features(first_window, sr=2000)
+        features = extract_features(first_window, sr=2000, mode=registry.feature_mode)
 
         # 4. Inference via Model Registry
         prediction = registry.predict(features)

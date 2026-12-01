@@ -4,6 +4,7 @@ librosa
 numpy
 scipy
 scikit-learn
+skl2onnx
 mlflow
 onnx
 onnxruntime

@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 from pathlib import Path
 from uuid import uuid4
@@ -6,23 +7,95 @@ from uuid import uuid4
 import mlflow
 import numpy as np
 
+DEPLOYMENT_DIR = Path(__file__).parent / "models"
+MODEL_CONFIGS = {
+    "DecisionTree": {"feature_mode": "all"},
+    "SVM": {"feature_mode": "all"},
+    "CustomCNN": {"feature_mode": "mfcc"},
+    "TransformerCNN": {"feature_mode": "all"},
+}
+
 # Pathological class is assumed to be 1
 PATHOLOGICAL_CLASS = 1
 
-def export_to_onnx(model, X_sample, path):
-    """Exports model to ONNX format."""
+def export_to_onnx(model, X_sample: np.ndarray, path: Path) -> None:
+    """Export a final model and any required scaler as one ONNX graph."""
     import torch
     from skl2onnx import convert_sklearn
     from skl2onnx.common.data_types import FloatTensorType
+    from sklearn.pipeline import Pipeline
 
-    if hasattr(model, 'model') and hasattr(model.model, 'fit'): # Sklearn
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    if hasattr(model.model, "fit"):
+        estimator = model.model
+        if hasattr(model, "scaler"):
+            estimator = Pipeline([("scaler", model.scaler), ("model", estimator)])
         initial_type = [('float_input', FloatTensorType([None, X_sample.shape[1]]))]
-        onx = convert_sklearn(model.model, initial_types=initial_type)
-        with open(path, "wb") as f:
+        onx = convert_sklearn(estimator, initial_types=initial_type)
+        with path.open("wb") as f:
             f.write(onx.SerializeToString())
-    elif isinstance(model.model, torch.nn.Module): # PyTorch
-        dummy_input = torch.FloatTensor(X_sample[:1])
-        torch.onnx.export(model.model, dummy_input, path, opset_version=11)
+    elif isinstance(model.model, torch.nn.Module):
+        classifier = model.model.eval()
+        device = next(classifier.parameters()).device
+
+        class DeploymentModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.classifier = classifier
+                if hasattr(model, "scaler"):
+                    self.register_buffer(
+                        "mean",
+                        torch.as_tensor(model.scaler.mean_, dtype=torch.float32, device=device),
+                    )
+                    self.register_buffer(
+                        "scale",
+                        torch.as_tensor(model.scaler.scale_, dtype=torch.float32, device=device),
+                    )
+
+            def forward(self, features):
+                if hasattr(self, "mean"):
+                    features = (features - self.mean) / self.scale
+                logits = self.classifier(features)
+                return torch.argmax(logits, dim=1)
+
+        deployment_model = DeploymentModel().eval()
+        dummy_input = torch.as_tensor(X_sample[:1], dtype=torch.float32, device=device)
+        torch.onnx.export(
+            deployment_model,
+            dummy_input,
+            str(path),
+            input_names=["features"],
+            output_names=["prediction"],
+            dynamic_axes={"features": {0: "batch"}, "prediction": {0: "batch"}},
+            opset_version=11,
+        )
+    else:
+        raise TypeError(f"Unsupported model type: {type(model.model).__name__}")
+
+
+def export_winner(best_model_name: str, best_model) -> Path:
+    """Write the already-trained winner as the audio-engine deployment artifact."""
+    if best_model_name not in MODEL_CONFIGS:
+        raise ValueError(f"No deployment configuration for {best_model_name}")
+
+    output_path = DEPLOYMENT_DIR / "best_model.onnx"
+    metadata_path = DEPLOYMENT_DIR / "model_metadata.json"
+    input_dim = getattr(best_model, "input_dim", None)
+    if input_dim is None:
+        input_dim = best_model.model.n_features_in_
+    sample_features = np.zeros((1, input_dim), dtype=np.float32)
+    export_to_onnx(best_model, sample_features, output_path)
+    metadata = {
+        "model_name": best_model_name,
+        "feature_mode": MODEL_CONFIGS[best_model_name]["feature_mode"],
+        "input_dim": input_dim,
+        "class_labels": {"0": "normal", "1": "abnormal"},
+    }
+    metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    print(f"Exported deployment model: {output_path}")
+    print(f"Exported deployment metadata: {metadata_path}")
+    return output_path
 
 def run_benchmarks(X, y):
     """
@@ -73,7 +146,7 @@ def run_benchmarks(X, y):
     print(f"Best Model: {best_model_name} with Recall: {best_recall:.4f}")
 
     # Export best model to ONNX
-    export_path = "best_model.onnx"
+    export_path = DEPLOYMENT_DIR / "best_model.onnx"
     export_to_onnx(best_model_obj, X_test, export_path)
     print(f"Exported {best_model_name} to {export_path}")
 
@@ -98,18 +171,20 @@ def run_cross_validation_benchmarks(
 
     print(f"Logging fold-aware comparisons to {tracking_uri}")
     try:
-        train_only_decision_tree(folds_dir)
-        train_only_svm(folds_dir)
-        train_only_custom_cnn(
+        trained_models = {
+            "DecisionTree": train_only_decision_tree(folds_dir),
+            "SVM": train_only_svm(folds_dir),
+            "CustomCNN": train_only_custom_cnn(
             folds_dir,
             epochs=cnn_epochs,
             batch_size=cnn_batch_size,
-        )
-        train_only_transformer_cnn(
+            ),
+            "TransformerCNN": train_only_transformer_cnn(
             folds_dir,
             epochs=transformer_epochs,
             batch_size=transformer_batch_size,
-        )
+            ),
+        }
     finally:
         if previous_comparison_id is None:
             os.environ.pop("MLFLOW_COMPARISON_ID", None)
@@ -165,6 +240,7 @@ def run_cross_validation_benchmarks(
         )
     best_model = str(ranked_runs.iloc[0]["params.model"])
     print(f"\nBest algorithm by abnormal recall: {best_model}")
+    export_winner(best_model, trained_models[best_model])
     return best_model
 
 
