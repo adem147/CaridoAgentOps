@@ -4,6 +4,10 @@ from typing import TypedDict
 class CardioAgentState(TypedDict, total=False):
     """Information passed from one LangGraph node to the next."""
 
+    audio_bytes: bytes
+    audio_filename: str
+    audio_result: dict
+    audio_error: str
     classification: str
     confidence: float
     question: str

@@ -11,23 +11,43 @@ from state import CardioAgentState
 VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://localhost:8000")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
+AUDIO_ENGINE_URL = os.getenv("AUDIO_ENGINE_URL", "http://localhost:8001")
 
 
 def audio_agent(state: CardioAgentState) -> dict:
-    """Prepare the audio-engine result for the following agents.
+    """Send the uploaded recording to Service 3 and normalize its result."""
+    audio_bytes = state.get("audio_bytes")
+    audio_filename = state.get("audio_filename", "recording.wav")
+    if not audio_bytes:
+        return {
+            "audio_error": "No audio recording was provided.",
+            "workflow_status": "audio_analysis_failed",
+        }
 
-    This is a placeholder for the future audio-engine HTTP call. For now,
-    the classification and confidence are supplied when the graph is invoked.
-    """
-    classification = state.get("classification", "unknown")
-    confidence = state.get("confidence")
-    confidence_text = "unknown" if confidence is None else f"{confidence:.0%}"
+    try:
+        response = requests.post(
+            f"{AUDIO_ENGINE_URL}/predict",
+            files={"file": (audio_filename, audio_bytes, "audio/wav")},
+            timeout=60,
+        )
+        response.raise_for_status()
+        audio_result = response.json()
+        prediction = int(audio_result["prediction"])
+    except (requests.RequestException, KeyError, TypeError, ValueError) as error:
+        return {
+            "audio_error": str(error),
+            "workflow_status": "audio_analysis_failed",
+        }
 
+    classification = {0: "normal", 1: "pathological"}.get(prediction, "unknown")
     return {
+        "audio_result": audio_result,
+        "classification": classification,
         "audio_context": (
             f"Heart-sound classification: {classification}. "
-            f"Model confidence: {confidence_text}."
-        )
+            "The deployed audio model does not provide a confidence score."
+        ),
+        "workflow_status": "audio_analysis_complete",
     }
 
 

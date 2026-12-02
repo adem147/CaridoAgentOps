@@ -27,6 +27,11 @@ class ModelRegistry:
         return ort.InferenceSession(str(self.model_path))
 
     def predict(self, features: np.ndarray):
+        predictions, _ = self.predict_with_scores(features)
+        return predictions
+
+    def predict_with_scores(self, features: np.ndarray):
+        """Return predicted labels and their ONNX classifier scores."""
         if self.session is None:
             raise FileNotFoundError("Model not loaded. Please run benchmark.py first.")
 
@@ -38,8 +43,14 @@ class ModelRegistry:
         input_name = self.session.get_inputs()[0].name
 
         # Run inference
-        predictions = self.session.run(None, {input_name: features.astype(np.float32)})
-        return np.asarray(predictions[0]).reshape(-1)
+        outputs = self.session.run(None, {input_name: features.astype(np.float32)})
+        predictions = np.asarray(outputs[0]).reshape(-1)
+        score_maps = outputs[1] if len(outputs) > 1 else [{} for _ in predictions]
+        scores = [
+            float(score_map.get(int(label), 0.0))
+            for label, score_map in zip(predictions, score_maps)
+        ]
+        return predictions, scores
 
 # Singleton instance
 registry = ModelRegistry()

@@ -16,6 +16,17 @@ services:
     volumes:
       - ollama_models:/root/.ollama
 
+  mlflow-server:
+    build: ./services/mlflow-server
+    ports:
+      - "5000:5000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+      MLFLOW_BACKEND_STORE_URI: sqlite:////mlflow/mlflow.db
+      MLFLOW_ARTIFACTS_DESTINATION: file:///mlflow/artifacts
+    volumes:
+      - mlflow_data:/mlflow
+
   auth-service:
     build: ./services/auth-service
     ports:
@@ -23,7 +34,11 @@ services:
   api-gateway:
     build: ./services/api-gateway
     ports:
-      - "80"
+      - "8080:8080"
+    environment:
+      ORCHESTRATOR_URL: http://agent-orchestrator:8000
+    depends_on:
+      - agent-orchestrator
   vector-db:
     build: ./services/vector-db
     environment:
@@ -34,23 +49,28 @@ services:
     depends_on:
       - qdrant
 
-  data-processor:
-    build: ./services/data-processor
+  audio-engine:
+    build: ./services/audio-engine
     ports:
-      - "80"
-  notification-service:
-    build: ./services/notification-service
+      - "8001:8000"
+    volumes:
+      - ./services/audio-engine/models:/app/models:ro
+
+  agent-orchestrator:
+    build: ./services/agent-orchestrator
     ports:
-      - "80"
-  user-service:
-    build: ./services/user-service
-    ports:
-      - "80"
-  cardio-logic-service:
-    build: ./services/cardio-logic-service
-    ports:
-      - "80"
+      - "8002:8000"
+    environment:
+      AUDIO_ENGINE_URL: http://audio-engine:8000
+      VECTOR_DB_URL: http://vector-db:8000
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: qwen2.5:7b-instruct
+    depends_on:
+      - audio-engine
+      - vector-db
+      - ollama
 volumes:
   qdrant_storage:
   ollama_models:
+  mlflow_data:
 

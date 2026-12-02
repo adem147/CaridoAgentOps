@@ -13,32 +13,39 @@ def start_mlflow_server():
     
     print("--- Initializing MLflow Tracking Server ---")
 
-    # Configuration for MLflow
-    # We use a local directory for the backend store and artifact store for simplicity.
-    # In production, these would be a Postgres DB and an S3 bucket.
-    backend_store_uri = "sqlite:///mlflow.db"
-    default_artifact_root = "artifacts"
-    host = "0.0.0.0"
-    port = "5000"
+    # Docker Compose supplies these paths. Both point to /mlflow, a named
+    # Docker volume, so experiment metadata and exported artifacts persist
+    # when this container is recreated.
+    backend_store_uri = os.getenv(
+        "MLFLOW_BACKEND_STORE_URI", "sqlite:////mlflow/mlflow.db"
+    )
+    artifacts_destination = os.getenv(
+        "MLFLOW_ARTIFACTS_DESTINATION", "file:///mlflow/artifacts"
+    )
+    host = os.getenv("MLFLOW_HOST", "0.0.0.0")
+    port = os.getenv("MLFLOW_PORT", "5000")
 
     # Command to start the MLflow server
     # --host 0.0.0.0 makes it accessible from outside the container
     # --backend-store-uri defines where the experiment data is saved
-    # --default-artifact-root defines where the actual model files go
+    # --serve-artifacts makes the tracking server proxy artifact uploads,
+    # allowing training code on the host or another container to use it.
     cmd = [
         "mlflow", "server",
         "--host", host,
         "--port", port,
         "--backend-store-uri", backend_store_uri,
-        "--default-artifact-root", default_artifact_root,
-        "--no-frontend" # Optional: disable UI to save resources in CI
+        "--serve-artifacts",
+        "--artifacts-destination", artifacts_destination,
     ]
 
     print(f"Executing: {' '.join(cmd)}")
 
     try:
         # Start the server as a subprocess
-        process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Do not capture the streams here: Docker collects stdout/stderr and
+        # `docker compose logs mlflow-server` can then show MLflow's output.
+        process = subprocess.Popen(cmd)
         print(f"MLflow server started successfully on port {port}...")
         return process
     except Exception as e:

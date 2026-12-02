@@ -75,7 +75,11 @@ def export_to_onnx(model, X_sample: np.ndarray, path: Path) -> None:
         raise TypeError(f"Unsupported model type: {type(model.model).__name__}")
 
 
-def export_winner(best_model_name: str, best_model) -> Path:
+def export_winner(
+    best_model_name: str,
+    best_model,
+    validation_metrics: dict[str, float] | None = None,
+) -> Path:
     """Write the already-trained winner as the audio-engine deployment artifact."""
     if best_model_name not in MODEL_CONFIGS:
         raise ValueError(f"No deployment configuration for {best_model_name}")
@@ -92,6 +96,7 @@ def export_winner(best_model_name: str, best_model) -> Path:
         "feature_mode": MODEL_CONFIGS[best_model_name]["feature_mode"],
         "input_dim": input_dim,
         "class_labels": {"0": "normal", "1": "abnormal"},
+        "validation_metrics": validation_metrics or {},
     }
     metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     print(f"Exported deployment model: {output_path}")
@@ -221,6 +226,7 @@ def run_cross_validation_benchmarks(
         )
     required_metrics = {
         "metrics.pathological_recall",
+        "metrics.pathological_precision",
         "metrics.accuracy",
         "metrics.normal_recall",
     }
@@ -241,6 +247,7 @@ def run_cross_validation_benchmarks(
     for _, run in ranked_runs.iterrows():
         print(
             f"{run['params.model']}: abnormal_recall={run['metrics.pathological_recall']:.4f}, "
+            f"abnormal_precision={run['metrics.pathological_precision']:.4f}, "
             f"accuracy={run['metrics.accuracy']:.4f}, "
             f"normal_recall={run['metrics.normal_recall']:.4f}"
         )
@@ -248,6 +255,7 @@ def run_cross_validation_benchmarks(
         str(run["params.model"]): {
             "accuracy": float(run["metrics.accuracy"]),
             "pathological_recall": float(run["metrics.pathological_recall"]),
+            "pathological_precision": float(run["metrics.pathological_precision"]),
             "normal_recall": float(run["metrics.normal_recall"]),
         }
         for _, run in ranked_runs.iterrows()
@@ -261,7 +269,12 @@ def run_cross_validation_benchmarks(
 
     best_model = str(ranked_runs.iloc[0]["params.model"])
     print(f"\nBest algorithm by abnormal recall: {best_model}")
-    export_winner(best_model, trained_models[best_model])
+    winner_metrics = model_metrics[best_model]
+    export_winner(
+        best_model,
+        trained_models[best_model],
+        validation_metrics=winner_metrics,
+    )
     return best_model
 
 

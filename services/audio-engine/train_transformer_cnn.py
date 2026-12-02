@@ -4,7 +4,7 @@ from pathlib import Path
 
 import mlflow
 import numpy as np
-from sklearn.metrics import classification_report, confusion_matrix, recall_score
+from sklearn.metrics import classification_report, confusion_matrix, precision_score, recall_score
 from sklearn.preprocessing import StandardScaler
 
 from models.transformer_cnn import AudioTransformerCNN
@@ -20,6 +20,7 @@ from visualizations import create_confusion_matrix_figure, create_fold_metrics_f
 
 def save_model_to_mlflow(
     pathological_recall: float,
+    pathological_precision: float,
     normal_recall: float,
     accuracy: float,
     n_folds: int,
@@ -45,6 +46,7 @@ def save_model_to_mlflow(
             mlflow.set_tag("comparison_id", comparison_id)
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
+        mlflow.log_metric("pathological_precision", pathological_precision)
         mlflow.log_metric("normal_recall", normal_recall)
         for figure_path in figure_paths or []:
             mlflow.log_artifact(str(figure_path), artifact_path="figures")
@@ -95,6 +97,9 @@ def train_only_transformer_cnn(
             "accuracy": float(np.mean(predictions == y_test)),
             "pathological_recall": float(
                 recall_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)
+            ),
+            "pathological_precision": float(
+                precision_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)
             ),
             "normal_recall": float(
                 recall_score(y_test, predictions, pos_label=NORMAL_CLASS, zero_division=0)

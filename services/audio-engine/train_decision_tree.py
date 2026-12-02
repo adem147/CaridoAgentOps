@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import librosa
 import mlflow
-from sklearn.metrics import classification_report, confusion_matrix, recall_score
+from sklearn.metrics import classification_report, confusion_matrix, precision_score, recall_score
 
 # Import from the models directory
 from models.decision_tree import AudioDecisionTree
@@ -19,6 +19,7 @@ NORMAL_CLASS = 0
 
 def save_model_to_mlflow(
     pathological_recall,
+    pathological_precision,
     normal_recall,
     accuracy,
     n_folds,
@@ -43,6 +44,7 @@ def save_model_to_mlflow(
 
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
+        mlflow.log_metric("pathological_precision", pathological_precision)
         mlflow.log_metric("normal_recall", normal_recall)
         for figure_path in figure_paths or []:
             mlflow.log_artifact(str(figure_path), artifact_path="figures")
@@ -150,6 +152,7 @@ def train_only_decision_tree(folds_dir: str | Path) -> AudioDecisionTree:
         metrics = {
             "accuracy": float(np.mean(predictions == y_test)),
             "pathological_recall": float(recall_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)),
+            "pathological_precision": float(precision_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)),
             "normal_recall": float(recall_score(y_test, predictions, pos_label=NORMAL_CLASS, zero_division=0)),
         }
         fold_metrics.append(metrics)
