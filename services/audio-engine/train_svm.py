@@ -15,9 +15,12 @@ from train_decision_tree import (
     get_fold_directories,
     load_real_dataset,
 )
+from visualizations import create_confusion_matrix_figure, create_fold_metrics_figure
 
 
-def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, C):
+def save_model_to_mlflow(
+    pathological_recall, normal_recall, accuracy, n_folds, C, figure_paths=None
+):
     """Log aggregate cross-validation metrics to the shared tracking server."""
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment("CardioAgent_Experiments")
@@ -36,6 +39,8 @@ def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, 
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
         mlflow.log_metric("normal_recall", normal_recall)
+        for figure_path in figure_paths or []:
+            mlflow.log_artifact(str(figure_path), artifact_path="figures")
 
     print("Experiment logged successfully!")
 
@@ -96,7 +101,13 @@ def train_only_svm(folds_dir: str | Path, C: float = 1.0) -> AudioSVM:
     print("\nConfusion Matrix (all held-out predictions):")
     print(confusion_matrix(y_true, y_pred))
 
-    save_model_to_mlflow(**aggregate_metrics, n_folds=len(fold_dirs), C=C)
+    figure_paths = [
+        create_fold_metrics_figure("SVM", [name for name, _, _ in datasets], fold_metrics),
+        create_confusion_matrix_figure("SVM", y_true, y_pred),
+    ]
+    save_model_to_mlflow(
+        **aggregate_metrics, n_folds=len(fold_dirs), C=C, figure_paths=figure_paths
+    )
 
     final_X = np.concatenate([X for _, X, _ in datasets])
     final_y = np.concatenate([y for _, _, y in datasets])

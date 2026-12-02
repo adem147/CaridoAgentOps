@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import mlflow
 import numpy as np
+from visualizations import create_model_comparison_figure
 
 DEPLOYMENT_DIR = Path(__file__).parent / "models"
 MODEL_CONFIGS = {
@@ -157,13 +158,15 @@ def run_cross_validation_benchmarks(
     cnn_batch_size: int = 64,
     transformer_epochs: int = 10,
     transformer_batch_size: int = 128,
+    include_transformer: bool = True,
 ) -> str:
-    """Compare four models on identical folds and return the highest-recall model."""
+    """Compare selected models on identical folds and return the highest-recall model."""
     tracking_uri = os.environ.setdefault("MLFLOW_TRACKING_URI", "http://localhost:5000")
     from train_custom_cnn import train_only_custom_cnn
     from train_decision_tree import train_only_decision_tree
     from train_svm import train_only_svm
-    from train_transformer_cnn import train_only_transformer_cnn
+    if include_transformer:
+        from train_transformer_cnn import train_only_transformer_cnn
 
     comparison_id = uuid4().hex
     previous_comparison_id = os.environ.get("MLFLOW_COMPARISON_ID")
@@ -175,16 +178,17 @@ def run_cross_validation_benchmarks(
             "DecisionTree": train_only_decision_tree(folds_dir),
             "SVM": train_only_svm(folds_dir),
             "CustomCNN": train_only_custom_cnn(
-            folds_dir,
-            epochs=cnn_epochs,
-            batch_size=cnn_batch_size,
-            ),
-            "TransformerCNN": train_only_transformer_cnn(
-            folds_dir,
-            epochs=transformer_epochs,
-            batch_size=transformer_batch_size,
+                folds_dir,
+                epochs=cnn_epochs,
+                batch_size=cnn_batch_size,
             ),
         }
+        if include_transformer:
+            trained_models["TransformerCNN"] = train_only_transformer_cnn(
+                folds_dir,
+                epochs=transformer_epochs,
+                batch_size=transformer_batch_size,
+            )
     finally:
         if previous_comparison_id is None:
             os.environ.pop("MLFLOW_COMPARISON_ID", None)
@@ -200,7 +204,9 @@ def run_cross_validation_benchmarks(
         experiment_ids=[experiment.experiment_id],
         filter_string=f"tags.comparison_id = '{comparison_id}'",
     )
-    expected_models = {"DecisionTree", "SVM", "CustomCNN", "TransformerCNN"}
+    expected_models = {"DecisionTree", "SVM", "CustomCNN"}
+    if include_transformer:
+        expected_models.add("TransformerCNN")
     completed_runs = runs[runs["status"] == "FINISHED"] if not runs.empty else runs
     actual_models = (
         set(completed_runs["params.model"].dropna())
@@ -238,6 +244,21 @@ def run_cross_validation_benchmarks(
             f"accuracy={run['metrics.accuracy']:.4f}, "
             f"normal_recall={run['metrics.normal_recall']:.4f}"
         )
+    model_metrics = {
+        str(run["params.model"]): {
+            "accuracy": float(run["metrics.accuracy"]),
+            "pathological_recall": float(run["metrics.pathological_recall"]),
+            "normal_recall": float(run["metrics.normal_recall"]),
+        }
+        for _, run in ranked_runs.iterrows()
+    }
+    comparison_figure = create_model_comparison_figure(model_metrics)
+    with mlflow.start_run(run_name="Cross-validation comparison"):
+        mlflow.set_tag("comparison_id", comparison_id)
+        mlflow.set_tag("validation_method", "patient_grouped_cross_validation")
+        mlflow.log_artifact(str(comparison_figure), artifact_path="figures")
+    print(f"Saved model comparison figure: {comparison_figure}")
+
     best_model = str(ranked_runs.iloc[0]["params.model"])
     print(f"\nBest algorithm by abnormal recall: {best_model}")
     export_winner(best_model, trained_models[best_model])
@@ -262,6 +283,11 @@ if __name__ == "__main__":
     parser.add_argument("--cnn-batch-size", type=int, default=64)
     parser.add_argument("--transformer-epochs", type=int, default=10)
     parser.add_argument("--transformer-batch-size", type=int, default=128)
+    parser.add_argument(
+        "--skip-transformer",
+        action="store_true",
+        help="Compare DecisionTree, SVM, and CustomCNN without importing or training TransformerCNN.",
+    )
     args = parser.parse_args()
 
     os.environ["MLFLOW_TRACKING_URI"] = args.tracking_uri
@@ -271,5 +297,6 @@ if __name__ == "__main__":
         cnn_batch_size=args.cnn_batch_size,
         transformer_epochs=args.transformer_epochs,
         transformer_batch_size=args.transformer_batch_size,
+        include_transformer=not args.skip_transformer,
     )
     print(f"Open http://localhost:5000 to inspect the MLflow comparison. Winner: {best_model}")

@@ -1,0 +1,9 @@
+{
+  "model_name": "SVM",
+  "feature_mode": "all",
+  "input_dim": 149,
+  "class_labels": {
+    "0": "normal",
+    "1": "abnormal"
+  }
+}
