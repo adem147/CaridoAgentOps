@@ -1,0 +1,8 @@
+# Dependencies required only to serve ONNX heart-sound predictions.
+fastapi
+uvicorn
+python-multipart
+librosa
+numpy
+scipy
+onnxruntime
