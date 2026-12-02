@@ -12,6 +12,8 @@ VECTOR_DB_URL = os.getenv("VECTOR_DB_URL", "http://localhost:8000")
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b-instruct")
 AUDIO_ENGINE_URL = os.getenv("AUDIO_ENGINE_URL", "http://localhost:8001")
+# Keep the local CPU-served model prompt small enough for a responsive API call.
+MAX_EVIDENCE_CHARS = 700
 
 
 def audio_agent(state: CardioAgentState) -> dict:
@@ -101,7 +103,7 @@ def reasoning_llm_agent(state: CardioAgentState) -> dict:
         {
             "source": chunk.get("source"),
             "chunk_index": chunk.get("chunk_index"),
-            "text": chunk.get("text"),
+            "text": chunk.get("text", "")[:MAX_EVIDENCE_CHARS],
         }
         for chunk in retrieved_chunks
     ]
@@ -113,7 +115,8 @@ def reasoning_llm_agent(state: CardioAgentState) -> dict:
     system_prompt = (
         "You are a clinical decision-support assistant. Use only the supplied "
         "guideline evidence. Do not diagnose, do not invent sources, and state "
-        "limitations clearly. Return JSON that matches the requested schema."
+        "limitations clearly. Be concise: use one or two sentences per text "
+        "field. Return JSON that matches the requested schema."
     )
 
     try:
@@ -123,6 +126,7 @@ def reasoning_llm_agent(state: CardioAgentState) -> dict:
                 "model": OLLAMA_MODEL,
                 "stream": False,
                 "format": ClinicalResponse.model_json_schema(),
+                "options": {"temperature": 0.2, "num_predict": 256},
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": json.dumps(case_context)},

@@ -54,6 +54,10 @@ services:
     ports:
       - "8001:8000"
     volumes:
+      - ./services/audio-engine/main.py:/app/main.py:ro
+      - ./services/audio-engine/model_registry.py:/app/model_registry.py:ro
+      - ./services/audio-engine/preprocessing.py:/app/preprocessing.py:ro
+      - ./services/audio-engine/features.py:/app/features.py:ro
       - ./services/audio-engine/models:/app/models:ro
 
   agent-orchestrator:
