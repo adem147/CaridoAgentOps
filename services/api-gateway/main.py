@@ -1,11 +1,11 @@
 import json
 import os
-import uuid
 import urllib.error
 import urllib.request
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.responses import HTMLResponse
+import requests
 import uvicorn
 
 app = FastAPI()
@@ -15,6 +15,7 @@ app = FastAPI()
 RAG_URL = os.getenv("RAG_URL", "http://localhost:8003").rstrip("/")
 AUDIO_URL = os.getenv("AUDIO_URL", "http://localhost:8001").rstrip("/")
 VECTOR_URL = os.getenv("VECTOR_URL", "http://localhost:8004").rstrip("/")
+ORCHESTRATOR_URL = os.getenv("ORCHESTRATOR_URL", "http://localhost:8002").rstrip("/")
 
 
 def _post_json(url: str, payload: dict, timeout: int = 300) -> dict:
@@ -25,17 +26,6 @@ def _post_json(url: str, payload: dict, timeout: int = 300) -> dict:
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         return json.load(response)
-
-
-def _multipart_body(field: str, filename: str, content: bytes, content_type: str) -> tuple[bytes, str]:
-    boundary = "----CardioAgent-" + uuid.uuid4().hex
-    safe_filename = filename.replace("\\", "\\\\").replace('"', '\\"')
-    body = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="{field}"; filename="{safe_filename}"\r\n'
-        f"Content-Type: {content_type}\r\n\r\n"
-    ).encode() + content + f"\r\n--{boundary}--\r\n".encode()
-    return body, f"multipart/form-data; boundary={boundary}"
 
 
 def _probe(url: str, timeout: int = 3) -> dict:
@@ -603,11 +593,12 @@ async def health():
 def status():
     """Short health probe for the UI status bar (short timeouts only)."""
     checks = {
+        "orchestrator": _probe(f"{ORCHESTRATOR_URL}/health"),
         "llm": _probe(f"{RAG_URL}/health"),
         "vector": _probe(f"{VECTOR_URL}/api/v2/heartbeat"),
         "audio": _probe(f"{AUDIO_URL}/health"),
     }
-    ready = all(c["ready"] for c in checks.values())
+    ready = checks["orchestrator"]["ready"] and checks["audio"]["ready"]
     return {"overall": "ok" if ready else "degraded", **checks}
 
 
@@ -659,58 +650,65 @@ def ask(payload: dict):
 
 @app.post("/analyze_pcg")
 def analyze_pcg(file: UploadFile = File(...), prompt: str = Form(None)):
-    """Forward the WAV to the audio engine and mirror its response.
-
-    Runs as a sync endpoint so FastAPI executes the blocking HTTP call in its
-    threadpool instead of stalling the event loop.
-    """
+    """Forward the recording and question to the audio/RAG/LLM workflow."""
     raw = file.file.read()
-    content_type = file.content_type or "audio/wav"
-    body, content_type_header = _multipart_body("file", file.filename or "upload.wav", raw, content_type)
-    request = urllib.request.Request(
-        f"{AUDIO_URL}/predict",
-        data=body,
-        headers={"Content-Type": content_type_header},
-    )
     try:
-        with urllib.request.urlopen(request, timeout=120) as response:
-            result = json.load(response)
-    except urllib.error.HTTPError as exc:
+        response = requests.post(
+            f"{ORCHESTRATOR_URL}/analyze",
+            files={
+                "file": (
+                    file.filename or "upload.wav",
+                    raw,
+                    file.content_type or "audio/wav",
+                )
+            },
+            data={"question": prompt or ""},
+            timeout=180,
+        )
+        response.raise_for_status()
+        result = response.json()
+    except requests.RequestException as exc:
         raise HTTPException(
             status_code=502,
-            detail=f"Audio engine returned HTTP {exc.code}: {exc.read().decode(errors='replace')[:200]}",
-        )
-    except urllib.error.URLError as exc:
-        raise HTTPException(status_code=503, detail=f"Audio engine unreachable at {AUDIO_URL}: {exc.reason}")
-    except TimeoutError:
-        raise HTTPException(status_code=504, detail="Audio engine timed out")
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Audio analysis failed: {exc}")
+            detail=f"The analysis workflow is unavailable: {exc}",
+        ) from exc
 
-    label = result.get("label") or "unknown"
-    probability = result.get("probability")
-    confidence = max(probability, 1 - probability) if isinstance(probability, (int, float)) else None
-    pct = f"{confidence:.1%}" if isinstance(confidence, (int, float)) else "n/a"
-    p_abnormal = f"{probability:.1%}" if isinstance(probability, (int, float)) else "n/a"
-    message = (
-        f"Prediction: {label}\n"
-        f"Confidence: {pct}\n"
-        f"P(abnormal): {p_abnormal}\n"
-        f"Model: {result.get('model')}\n"
-        f"File: {file.filename}\n"
-        f"Note: {prompt or 'No prompt provided'}"
-    )
+    audio_result = result.get("audio_result")
+    if not isinstance(audio_result, dict):
+        audio_result = {}
+    analysis = result.get("analysis")
+    classification = result.get("classification") or audio_result.get("label") or "unknown"
+    if isinstance(analysis, dict):
+        message = "\n\n".join(
+            f"{title}: {analysis.get(key, '')}"
+            for key, title in (
+                ("audio_assessment", "Audio assessment"),
+                ("guideline_context", "Guideline context"),
+                ("recommendation", "Recommendation"),
+                ("limitations", "Limitations"),
+            )
+        )
+    else:
+        detail = result.get("llm_error") or result.get("rag_error")
+        message = (
+            f"Audio classification: {classification}.\n\n"
+            f"Workflow status: {result.get('status', 'unknown')}."
+        )
+        if detail:
+            message += f"\n\n{detail}"
+
     return {
-        "status": "success",
+        "status": result.get("status", "completed"),
         "message": message,
-        "label": label,
-        "prediction": result.get("prediction"),
-        "probability": probability,
-        "confidence": confidence,
-        "p_abnormal": probability,
-        "model": result.get("model"),
+        "label": classification,
+        "prediction": audio_result.get("prediction"),
+        "probability": audio_result.get("probability"),
+        "confidence": audio_result.get("confidence"),
+        "p_abnormal": audio_result.get("probability"),
+        "model": audio_result.get("model"),
         "filename": file.filename,
         "note": prompt or "",
+        "result": result,
     }
 
 

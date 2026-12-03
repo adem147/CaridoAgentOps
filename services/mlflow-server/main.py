@@ -13,17 +13,23 @@ def start_mlflow_server():
     
     print("--- Initializing MLflow Tracking Server ---")
 
-    # Configuration for MLflow
-    # Keep the existing SQLite database and proxy artifacts through this server.
-    backend_store_uri = "sqlite:////app/mlflow.db"
-    artifacts_destination = "/app/artifacts"
-    host = "0.0.0.0"
-    port = "5000"
+    # Docker Compose supplies these paths. Both point to /mlflow, a named
+    # Docker volume, so experiment metadata and exported artifacts persist
+    # when this container is recreated.
+    backend_store_uri = os.getenv(
+        "MLFLOW_BACKEND_STORE_URI", "sqlite:////mlflow/mlflow.db"
+    )
+    artifacts_destination = os.getenv(
+        "MLFLOW_ARTIFACTS_DESTINATION", "file:///mlflow/artifacts"
+    )
+    host = os.getenv("MLFLOW_HOST", "0.0.0.0")
+    port = os.getenv("MLFLOW_PORT", "5000")
 
     # Command to start the MLflow server
     # --host 0.0.0.0 makes it accessible from outside the container
     # --backend-store-uri defines where the experiment data is saved
-    # --artifacts-destination preserves the existing mlflow-artifacts:/ run URIs.
+    # --serve-artifacts makes the tracking server proxy artifact uploads,
+    # allowing training code on the host or another container to use it.
     cmd = [
         "mlflow", "server",
         "--host", host,
@@ -39,6 +45,8 @@ def start_mlflow_server():
 
     try:
         # Start the server as a subprocess
+        # Do not capture the streams here: Docker collects stdout/stderr and
+        # `docker compose logs mlflow-server` can then show MLflow's output.
         process = subprocess.Popen(cmd)
         print(f"MLflow server started successfully on port {port}...")
         return process

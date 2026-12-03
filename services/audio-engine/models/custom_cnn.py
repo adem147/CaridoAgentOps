@@ -66,6 +66,8 @@ class AudioCustomCNN:
             probs = torch.softmax(outputs, dim=1)
 
             # Use the threshold on the 'abnormal' class (index 1)
+            # NumPy arrays live in CPU memory; copy GPU predictions back
+            # before returning them to the cross-validation code.
             return (probs[:, 1] >= threshold).int().cpu().numpy()
 
     def save(self, path):

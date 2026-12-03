@@ -1,16 +1,93 @@
 version: '3.8'
 services:
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+
+  mlflow-server:
+    build: ./services/mlflow-server
+    ports:
+      - "5000:5000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+      MLFLOW_BACKEND_STORE_URI: sqlite:////mlflow/mlflow.db
+      MLFLOW_ARTIFACTS_DESTINATION: file:///mlflow/artifacts
+    volumes:
+      - ./services/mlflow-server/mlflow.db:/mlflow/mlflow.db
+      - ./services/mlflow-server/data:/mlflow/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  auth-service:
+    build: ./services/auth-service
+    ports:
+      - "8080"
   api-gateway:
     build: ./services/api-gateway
     ports:
       - "8000:8000"
     environment:
+      ORCHESTRATOR_URL: http://agent-orchestrator:8000
       RAG_URL: http://llm-server:8000
       AUDIO_URL: http://audio-engine:8000
-      VECTOR_URL: http://vector-db:8000
+      VECTOR_URL: http://chroma-db:8000
     depends_on:
-      - llm-server
-      - vector-db
+      - agent-orchestrator
+  vector-db:
+    build: ./services/vector-db
+    environment:
+      - QDRANT_URL=http://qdrant:6333
+      - QDRANT_COLLECTION=esc_guidelines
+    ports:
+      - "8005:8000"
+    depends_on:
+      - qdrant
+
+  audio-engine:
+    build: ./services/audio-engine
+    ports:
+      - "8001:8000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
+    volumes:
+      - ./services/audio-engine/main.py:/app/main.py:ro
+      - ./services/audio-engine/model_registry.py:/app/model_registry.py:ro
+      - ./services/audio-engine/preprocessing.py:/app/preprocessing.py:ro
+      - ./services/audio-engine/features.py:/app/features.py:ro
+      - ./services/audio-engine/models:/app/models:ro
+    restart: unless-stopped
+
+  chroma-db:
+    build:
+      context: ./services/vector-db
+      dockerfile: Dockerfile.chroma
+    ports:
+      - "8004:8000"
+    volumes:
+      - ./services/vector-db/data:/data/chroma
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    profiles:
+      - fine-tuned-llm
     restart: unless-stopped
 
   llm-server:
@@ -22,51 +99,35 @@ services:
       LLM_MODEL_PATH: /models/cardio-1.5b-q4_k_m.gguf
       LLM_CTX: "4096"
       CORPUS_DIR: /app/corpus
-      CHROMA_HOST: vector-db
+      CHROMA_HOST: chroma-db
       CHROMA_PORT: "8000"
       EMBED_BACKEND: onnx
       RAG_TOP_K: "4"
       RAG_MIN_SCORE: "0.40"
     depends_on:
-      vector-db:
+      chroma-db:
         condition: service_healthy
     volumes:
       - ./services/llm-server/models:/models:ro
       - ./services/llm-server/corpus:/app/corpus:ro
+    profiles:
+      - fine-tuned-llm
     restart: unless-stopped
 
-  vector-db:
-    build: ./services/vector-db
+  agent-orchestrator:
+    build: ./services/agent-orchestrator
     ports:
-      - "8004:8000"
-    volumes:
-      - ./services/vector-db/data:/data/chroma
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
-  audio-engine:
-    build: ./services/audio-engine
-    ports:
-      - "8001:8000"
+      - "8002:8000"
     environment:
-      MLFLOW_TRACKING_URI: http://mlflow-server:5000
-    restart: unless-stopped
-
-  mlflow-server:
-    build: ./services/mlflow-server
-    ports:
-      - "5000:5000"
-    volumes:
-      - ./services/mlflow-server/mlflow.db:/app/mlflow.db
-      - ./services/mlflow-server/data:/app/artifacts
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=2)"]
-      interval: 10s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
+      AUDIO_ENGINE_URL: http://audio-engine:8000
+      VECTOR_DB_URL: http://vector-db:8000
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: qwen2.5:7b-instruct
+    depends_on:
+      - audio-engine
+      - vector-db
+      - ollama
+volumes:
+  qdrant_storage:
+  ollama_models:
 

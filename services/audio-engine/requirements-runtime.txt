@@ -1,9 +1,9 @@
+# Dependencies required only to serve ONNX heart-sound predictions.
 fastapi
 uvicorn
-librosa
-numpy==1.26.4
-scipy
-scikit-learn==1.6.1
-joblib
-onnxruntime
 python-multipart
+# These versions match the environment that produced best_model.onnx.
+librosa==1.0.1
+numpy==2.5.5
+scipy==1.18.1
+onnxruntime==1.32.0

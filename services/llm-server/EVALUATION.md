@@ -11,7 +11,7 @@ report. Everything below is reproducible with
 | Corpus | 2 ESC slide sets, 156 sections → **228 chunks** (128k characters) |
 | Embedder | `all-MiniLM-L6-v2`, ONNX, frozen (retrieval only) |
 | Generator | Qwen2.5-1.5B-Instruct Q4_K_M via `llama.cpp`, greedy decoding |
-| Vector store | ChromaDB via `vector-db` service (`CHROMA_HOST=vector-db`), cosine, persisted at `./services/vector-db/data/` |
+| Vector store | ChromaDB via `chroma-db` service (`CHROMA_HOST=chroma-db`), cosine, persisted at `./services/vector-db/data/` |
 | Context | 4 excerpts, 6 000-character budget |
 | Hardware | Intel i7-12650H, 16 threads, **CPU only** (no CUDA runtime) |
 | Relevance floor | cosine ≥ 0.40, checked before the model is called |

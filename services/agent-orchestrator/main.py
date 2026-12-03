@@ -1,29 +1,54 @@
-import json
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import uvicorn
 
 from graph import build_graph
 
 
-def main():
-    """Run the graph with sample input and display state after every node."""
-    graph = build_graph()
-    initial_state = {
-        "classification": "pathological",
-        "confidence": 0.87,
-        "question": "What clinical follow-up is recommended?",
-        "llm_response": {
-            "audio_assessment": "The audio model classified the recording as pathological.",
-            "guideline_context": "Relevant ESC guideline excerpts were retrieved.",
-            "recommendation": "Clinical review by a qualified professional is recommended.",
-            "limitations": "This decision-support result is not a diagnosis.",
-            "sources": [{"source": "HAL.pdf", "chunk_index": 0}],
-        },
-    }
+app = FastAPI(title="CardioAgent Orchestrator")
+graph = build_graph()
 
-    print("Initial state and LangGraph updates:")
-    for step, state in enumerate(graph.stream(initial_state, stream_mode="values")):
-        print(f"\n--- Step {step} ---")
-        print(json.dumps(state, indent=2))
+
+@app.get("/health")
+async def health():
+    return {"status": "healthy"}
+
+
+@app.post("/analyze")
+async def analyze(
+    file: UploadFile = File(...),
+    question: str = Form(""),
+):
+    """Run one uploaded recording through Audio → RAG → LLM → Guardrail."""
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="An audio filename is required.")
+
+    try:
+        final_state = graph.invoke(
+            {
+                "audio_bytes": await file.read(),
+                "audio_filename": file.filename,
+                "question": question.strip(),
+            }
+        )
+    except Exception as error:
+        raise HTTPException(
+            status_code=502,
+            detail=f"The analysis workflow could not be completed: {error}",
+        ) from error
+
+    if final_state.get("audio_error"):
+        raise HTTPException(status_code=502, detail=final_state["audio_error"])
+
+    return {
+        "status": final_state.get("workflow_status", "completed"),
+        "audio_result": final_state.get("audio_result"),
+        "classification": final_state.get("classification"),
+        "analysis": final_state.get("validated_response"),
+        "rag_error": final_state.get("rag_error"),
+        "llm_error": final_state.get("llm_error"),
+        "guardrail_status": final_state.get("guardrail_status"),
+    }
 
 
 if __name__ == "__main__":
-    main()
+    uvicorn.run(app, host="0.0.0.0", port=8000)

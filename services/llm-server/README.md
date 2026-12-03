@@ -7,7 +7,7 @@ layer over the ESC guideline corpus.
                  ┌──────────────────────────────────────────────┐
                  │ llm-server container                          │
                  │                                               │
-  ESC corpus ───►│ ingest → chunk → MiniLM(ONNX) → ChromaDB (vector-db) │
+  ESC corpus ───►│ ingest → chunk → MiniLM(ONNX) → ChromaDB (chroma-db) │
                  │                                    │           │
   question ─────►│ /query  ───────────────────────────┘           │
                  │ /answer → prompt + top-k chunks ──┐            │
@@ -145,7 +145,7 @@ cosine score in the retrieved set.
 | `LLM_CTX` | `4096` | context window |
 | `LLM_THREADS` | `nproc` | CPU threads for inference |
 | `CORPUS_DIR` | `/app/corpus` | default ingest source |
-| `CHROMA_HOST` | empty | if set (e.g. `vector-db`) use Chroma HTTP server; otherwise use local `/data/chroma` |
+| `CHROMA_HOST` | empty | if set (e.g. `chroma-db`) use Chroma HTTP server; otherwise use local `/data/chroma` |
 | `CHROMA_PORT` | `8000` | port for Chroma server (used by `CHROMA_HOST`) |
 | `CHROMA_DIR` | `/data/chroma` | fallback persistence dir when `CHROMA_HOST` is unset |
 | `CHROMA_COLLECTION` | `esc_guidelines` | collection name |
@@ -167,13 +167,14 @@ into the same directory and is selected by changing that one variable.
 
 ## Running
 
-`llm-server` needs `vector-db` because Chroma is now served as a separate
-HTTP service, persisted at `./services/vector-db/data/`. Compose starts
-`vector-db` first (health-checked). If `CHROMA_HOST` is unset, `llm-server`
-falls back to an embedded Chroma at `/data/chroma`.
+The optional `fine-tuned-llm` Compose profile starts `llm-server` with a
+separate Chroma service persisted at `./services/vector-db/data/`. The GGUF
+model and source corpus are local files and are not included in the repository.
+Place the model at the configured path before starting the profile. This keeps
+the default Ollama/orchestrator stack usable when the local GGUF is absent.
 
 ```bash
-docker compose up --build llm-server
+docker compose --profile fine-tuned-llm up --build llm-server
 ```
 
 `entrypoint.sh` starts `llama-server` on `127.0.0.1:8081` and gunicorn on `:8000`

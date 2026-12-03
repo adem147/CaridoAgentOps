@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from uuid import NAMESPACE_URL, uuid5
 
@@ -6,8 +7,8 @@ from qdrant_client import QdrantClient, models
 
 from embedding_model import get_embedding_model
 
-QDRANT_URL = "http://localhost:6333"
-COLLECTION_NAME = "esc_guidelines"
+QDRANT_URL = os.getenv("QDRANT_URL", "http://qdrant:6333")
+COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "esc_guidelines")
 DOCUMENTS_FOLDER = Path(__file__).parent / "documents"
 
 CHUNK_SIZE = 350      # words

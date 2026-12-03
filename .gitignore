@@ -98,3 +98,6 @@ services/llm-server/chroma/
 services/vector-db/data/
 services/llm-server/finetuning/data/
 services/mlflow-server/data/
+
+# Generated evaluation artifacts are stored in MLflow.
+services/audio-engine/figures/

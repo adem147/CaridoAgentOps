@@ -5,10 +5,11 @@ from pathlib import Path
 import numpy as np
 import librosa
 import mlflow
-from sklearn.metrics import classification_report, confusion_matrix, recall_score
+from sklearn.metrics import classification_report, confusion_matrix, precision_score, recall_score
 
 # Import from the models directory
 from models.decision_tree import AudioDecisionTree
+from visualizations import create_confusion_matrix_figure, create_fold_metrics_figure
 from preprocessing import resample_audio
 from features import extract_features
 
@@ -16,7 +17,15 @@ from features import extract_features
 PATHOLOGICAL_CLASS = 1
 NORMAL_CLASS = 0
 
-def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, model_name="DecisionTree"):
+def save_model_to_mlflow(
+    pathological_recall,
+    pathological_precision,
+    normal_recall,
+    accuracy,
+    n_folds,
+    model_name="DecisionTree",
+    figure_paths=None,
+):
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
 
     # Create or select an experiment
@@ -35,7 +44,10 @@ def save_model_to_mlflow(pathological_recall, normal_recall, accuracy, n_folds, 
 
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
+        mlflow.log_metric("pathological_precision", pathological_precision)
         mlflow.log_metric("normal_recall", normal_recall)
+        for figure_path in figure_paths or []:
+            mlflow.log_artifact(str(figure_path), artifact_path="figures")
 
     print("Experiment logged successfully!")
 
@@ -140,6 +152,7 @@ def train_only_decision_tree(folds_dir: str | Path) -> AudioDecisionTree:
         metrics = {
             "accuracy": float(np.mean(predictions == y_test)),
             "pathological_recall": float(recall_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)),
+            "pathological_precision": float(precision_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)),
             "normal_recall": float(recall_score(y_test, predictions, pos_label=NORMAL_CLASS, zero_division=0)),
         }
         fold_metrics.append(metrics)
@@ -165,7 +178,18 @@ def train_only_decision_tree(folds_dir: str | Path) -> AudioDecisionTree:
     print("\nConfusion Matrix (all held-out predictions):")
     print(confusion_matrix(y_true, y_pred))
 
-    save_model_to_mlflow(**aggregate_metrics, n_folds=len(fold_dirs), model_name="DecisionTree")
+    figure_paths = [
+        create_fold_metrics_figure(
+            "DecisionTree", [name for name, _, _ in datasets], fold_metrics
+        ),
+        create_confusion_matrix_figure("DecisionTree", y_true, y_pred),
+    ]
+    save_model_to_mlflow(
+        **aggregate_metrics,
+        n_folds=len(fold_dirs),
+        model_name="DecisionTree",
+        figure_paths=figure_paths,
+    )
 
     # Cross-validation models are only for evaluation.  This is the single
     # final tree to export or deploy after comparison with other models.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import mlflow
 import numpy as np
-from sklearn.metrics import classification_report, confusion_matrix, recall_score
+from sklearn.metrics import classification_report, confusion_matrix, precision_score, recall_score
 from sklearn.preprocessing import StandardScaler
 
 from models.transformer_cnn import AudioTransformerCNN
@@ -15,16 +15,19 @@ from train_decision_tree import (
     get_fold_directories,
     load_real_dataset,
 )
+from visualizations import create_confusion_matrix_figure, create_fold_metrics_figure
 
 
 def save_model_to_mlflow(
     pathological_recall: float,
+    pathological_precision: float,
     normal_recall: float,
     accuracy: float,
     n_folds: int,
     epochs: int,
     batch_size: int,
     learning_rate: float,
+    figure_paths=None,
 ) -> None:
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     mlflow.set_experiment("CardioAgent_Experiments")
@@ -43,7 +46,10 @@ def save_model_to_mlflow(
             mlflow.set_tag("comparison_id", comparison_id)
         mlflow.log_metric("accuracy", accuracy)
         mlflow.log_metric("pathological_recall", pathological_recall)
+        mlflow.log_metric("pathological_precision", pathological_precision)
         mlflow.log_metric("normal_recall", normal_recall)
+        for figure_path in figure_paths or []:
+            mlflow.log_artifact(str(figure_path), artifact_path="figures")
 
     print("Experiment logged successfully!")
 
@@ -92,6 +98,9 @@ def train_only_transformer_cnn(
             "pathological_recall": float(
                 recall_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)
             ),
+            "pathological_precision": float(
+                precision_score(y_test, predictions, pos_label=PATHOLOGICAL_CLASS, zero_division=0)
+            ),
             "normal_recall": float(
                 recall_score(y_test, predictions, pos_label=NORMAL_CLASS, zero_division=0)
             ),
@@ -119,12 +128,19 @@ def train_only_transformer_cnn(
     print("\nConfusion Matrix (all held-out predictions):")
     print(confusion_matrix(y_true, y_pred))
 
+    figure_paths = [
+        create_fold_metrics_figure(
+            "TransformerCNN", [name for name, _, _ in datasets], fold_metrics
+        ),
+        create_confusion_matrix_figure("TransformerCNN", y_true, y_pred),
+    ]
     save_model_to_mlflow(
         **aggregate_metrics,
         n_folds=len(fold_dirs),
         epochs=epochs,
         batch_size=batch_size,
         learning_rate=learning_rate,
+        figure_paths=figure_paths,
     )
 
     final_X = np.concatenate([X for _, X, _ in datasets])
