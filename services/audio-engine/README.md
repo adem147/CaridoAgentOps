@@ -6,7 +6,10 @@ accuracy, abnormal recall, normal recall, and model parameters to the
 `CardioAgent_Experiments` MLflow experiment. The Transfer Learning prototype
 is not included because it does not have a fold-aware training pipeline.
 The command selects the highest mean abnormal recall as its primary criterion
-and prints the other metrics alongside it.
+and prints the other metrics alongside it. It then exports the selected
+all-data model to `services/audio-engine/models/best_model.onnx` and writes
+the feature configuration and validation metrics to `model_metadata.json`.
+Both deployment files are also attached to the winning MLflow run.
 TransformerCNN consumes the existing engineered feature vectors, not raw audio
 waveforms; treat its result as an experimental baseline.
 

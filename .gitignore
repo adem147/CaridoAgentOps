@@ -86,6 +86,7 @@ Thumbs.db
 #Data
 ourdataset
 /dataset/
+/mlruns/
 
 # Fine-tuning artifacts and local datasets
 services/llm-server/models/

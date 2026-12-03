@@ -1,0 +1,14 @@
+{
+  "model_name": "SVM",
+  "feature_mode": "all",
+  "input_dim": 149,
+  "class_labels": {
+    "0": "normal",
+    "1": "abnormal"
+  },
+  "validation_metrics": {
+    "accuracy": 0.784884765983469,
+    "pathological_recall": 0.8927988576091392,
+    "normal_recall": 0.7532391055536528
+  }
+}

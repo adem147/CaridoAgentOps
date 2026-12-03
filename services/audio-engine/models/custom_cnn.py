@@ -66,7 +66,7 @@ class AudioCustomCNN:
             probs = torch.softmax(outputs, dim=1)
 
             # Use the threshold on the 'abnormal' class (index 1)
-            return (probs[:, 1] >= threshold).int().numpy()
+            return (probs[:, 1] >= threshold).int().cpu().numpy()
 
     def save(self, path):
         """Saves the model weights to a file."""

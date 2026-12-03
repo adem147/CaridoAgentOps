@@ -1,3 +1,4 @@
+import json
 import joblib
 import onnxruntime as ort
 import numpy as np
@@ -13,9 +14,9 @@ class ModelRegistry:
         model_path: str | Path | None = None,
         scaler_path: str | Path | None = None,
     ):
-        self.model_path = Path(
-            model_path or os.getenv("AUDIO_MODEL_PATH", "best_model.onnx")
-        )
+        default_model_path = Path(__file__).resolve().parent / "models" / "best_model.onnx"
+        configured_model_path = model_path or os.getenv("AUDIO_MODEL_PATH")
+        self.model_path = Path(configured_model_path) if configured_model_path else default_model_path
         configured_scaler = scaler_path or os.getenv("AUDIO_SCALER_PATH")
         self.scaler_path = (
             Path(configured_scaler)
@@ -54,7 +55,16 @@ class ModelRegistry:
             print(f"Loaded CNN checkpoint from {self.model_path}")
             return self.model
 
-        # Load the ONNX model into the runtime session
+        # Load deployment metadata when available so the service extracts the
+        # same feature representation used to train the exported model.
+        metadata_path = self.model_path.with_name("model_metadata.json")
+        if metadata_path.is_file():
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            self.input_dim = int(metadata["input_dim"])
+            self.feature_mode = metadata["feature_mode"]
+            labels = metadata["class_labels"]
+            self.class_names = [labels[str(index)] for index in range(len(labels))]
+
         return ort.InferenceSession(str(self.model_path))
 
     def predict(self, features: np.ndarray):
@@ -79,6 +89,10 @@ class ModelRegistry:
         # Ensure features is a numpy array and has the correct shape [1, input_dim]
         if features.ndim == 1:
             features = features.reshape(1, -1)
+        if self.input_dim is not None and features.shape[1] != self.input_dim:
+            raise ValueError(
+                f"Expected {self.input_dim} features, received {features.shape[1]}"
+            )
 
         # Get input name from session
         input_name = self.session.get_inputs()[0].name
