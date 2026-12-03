@@ -2,10 +2,9 @@ import logging
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 import uvicorn
-import numpy as np
 import librosa
 from preprocessing import resample_audio
-from features import extract_features, FeatureConfig
+from features import extract_features
 from model_registry import registry
 
 app = FastAPI(title="Audio Engine Service")
@@ -59,6 +58,7 @@ async def predict(file: UploadFile = File(...)):
             "prediction": prediction_value,
             "label": label,
             "status": "success",
+            "model": registry.metadata.get("model_name"),
             "analysis_scope": "full_recording",
         }
     except Exception as e:

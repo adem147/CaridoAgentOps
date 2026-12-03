@@ -85,6 +85,19 @@ Thumbs.db
 
 #Data
 ourdataset
+/dataset/
+/mlruns/
+
+# Fine-tuning artifacts and local datasets
+services/llm-server/models/
+services/llm-server/data/
+services/llm-server/corpus/*
+!services/llm-server/corpus/README.md
+!services/llm-server/corpus/SOURCES.md
+services/llm-server/chroma/
+services/vector-db/data/
+services/llm-server/finetuning/data/
+services/mlflow-server/data/
 
 # Generated evaluation artifacts are stored in MLflow.
 services/audio-engine/figures/

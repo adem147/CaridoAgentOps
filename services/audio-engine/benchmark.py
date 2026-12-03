@@ -267,13 +267,25 @@ def run_cross_validation_benchmarks(
         mlflow.log_artifact(str(comparison_figure), artifact_path="figures")
     print(f"Saved model comparison figure: {comparison_figure}")
 
-    best_model = str(ranked_runs.iloc[0]["params.model"])
+    best_run = ranked_runs.iloc[0]
+    best_model = str(best_run["params.model"])
     print(f"\nBest algorithm by abnormal recall: {best_model}")
     winner_metrics = model_metrics[best_model]
-    export_winner(
+    export_path = export_winner(
         best_model,
         trained_models[best_model],
         validation_metrics=winner_metrics,
+    )
+    best_run_id = str(best_run["run_id"])
+    mlflow.log_artifact(
+        str(export_path),
+        artifact_path="deployment",
+        run_id=best_run_id,
+    )
+    mlflow.log_artifact(
+        str(DEPLOYMENT_DIR / "model_metadata.json"),
+        artifact_path="deployment",
+        run_id=best_run_id,
     )
     return best_model
 

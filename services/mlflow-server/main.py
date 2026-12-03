@@ -37,6 +37,8 @@ def start_mlflow_server():
         "--backend-store-uri", backend_store_uri,
         "--serve-artifacts",
         "--artifacts-destination", artifacts_destination,
+        "--allowed-hosts",
+        "localhost,localhost:5000,127.0.0.1,127.0.0.1:5000,mlflow-server,mlflow-server:5000",
     ]
 
     print(f"Executing: {' '.join(cmd)}")

@@ -25,7 +25,14 @@ services:
       MLFLOW_BACKEND_STORE_URI: sqlite:////mlflow/mlflow.db
       MLFLOW_ARTIFACTS_DESTINATION: file:///mlflow/artifacts
     volumes:
-      - mlflow_data:/mlflow
+      - ./services/mlflow-server/mlflow.db:/mlflow/mlflow.db
+      - ./services/mlflow-server/data:/mlflow/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
 
   auth-service:
     build: ./services/auth-service
@@ -34,9 +41,12 @@ services:
   api-gateway:
     build: ./services/api-gateway
     ports:
-      - "8080:8080"
+      - "8000:8000"
     environment:
       ORCHESTRATOR_URL: http://agent-orchestrator:8000
+      RAG_URL: http://llm-server:8000
+      AUDIO_URL: http://audio-engine:8000
+      VECTOR_URL: http://chroma-db:8000
     depends_on:
       - agent-orchestrator
   vector-db:
@@ -45,7 +55,7 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - QDRANT_COLLECTION=esc_guidelines
     ports:
-      - "8000:8000"
+      - "8005:8000"
     depends_on:
       - qdrant
 
@@ -53,12 +63,56 @@ services:
     build: ./services/audio-engine
     ports:
       - "8001:8000"
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow-server:5000
     volumes:
       - ./services/audio-engine/main.py:/app/main.py:ro
       - ./services/audio-engine/model_registry.py:/app/model_registry.py:ro
       - ./services/audio-engine/preprocessing.py:/app/preprocessing.py:ro
       - ./services/audio-engine/features.py:/app/features.py:ro
       - ./services/audio-engine/models:/app/models:ro
+    restart: unless-stopped
+
+  chroma-db:
+    build:
+      context: ./services/vector-db
+      dockerfile: Dockerfile.chroma
+    ports:
+      - "8004:8000"
+    volumes:
+      - ./services/vector-db/data:/data/chroma
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/heartbeat', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    profiles:
+      - fine-tuned-llm
+    restart: unless-stopped
+
+  llm-server:
+    build: ./services/llm-server
+    ports:
+      - "8003:8000"
+    environment:
+      LLM_BASE_URL: http://127.0.0.1:8081/v1
+      LLM_MODEL_PATH: /models/cardio-1.5b-q4_k_m.gguf
+      LLM_CTX: "4096"
+      CORPUS_DIR: /app/corpus
+      CHROMA_HOST: chroma-db
+      CHROMA_PORT: "8000"
+      EMBED_BACKEND: onnx
+      RAG_TOP_K: "4"
+      RAG_MIN_SCORE: "0.40"
+    depends_on:
+      chroma-db:
+        condition: service_healthy
+    volumes:
+      - ./services/llm-server/models:/models:ro
+      - ./services/llm-server/corpus:/app/corpus:ro
+    profiles:
+      - fine-tuned-llm
+    restart: unless-stopped
 
   agent-orchestrator:
     build: ./services/agent-orchestrator
@@ -76,5 +130,4 @@ services:
 volumes:
   qdrant_storage:
   ollama_models:
-  mlflow_data:
 
