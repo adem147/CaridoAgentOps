@@ -60,196 +60,240 @@ html_content = """
         <title>CardioAgent</title>
         <style>
             :root {
-                --ink: #000000;
-                --muted: #555555;
-                --line: #cccccc;
-                --border: #888888;
-                --accent: #000000;
-                --ok: #1a5200;
-                --bad: #8a1f1f;
-                --warn: #7a4a00;
-                --radius: 0px;
+                --ink: #14213d;
+                --muted: #667085;
+                --line: #e7ecf2;
+                --border: #d9e1ea;
+                --accent: #0c8f82;
+                --accent-dark: #087267;
+                --accent-soft: #eaf7f5;
+                --ok: #16866f;
+                --bad: #ba3a3a;
+                --warn: #9a6700;
+                --radius: 16px;
             }
             * { box-sizing: border-box; }
             html, body { margin: 0; padding: 0; }
             body {
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-                background: #ffffff;
+                font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                background: #f4f7fb;
                 color: var(--ink);
                 line-height: 1.5;
                 min-height: 100vh;
             }
-            a { color: var(--ink); text-decoration: underline; }
-            button { font: inherit; cursor: pointer; }
+            button, input, textarea { font: inherit; }
+            button { cursor: pointer; }
 
             .topbar {
+                height: 72px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0 34px;
+                background: rgba(255,255,255,.96);
                 border-bottom: 1px solid var(--line);
-                background: #ffffff;
-                padding: 14px 24px;
                 position: sticky;
                 top: 0;
-                z-index: 10;
+                z-index: 20;
             }
-            .brand { display: flex; align-items: baseline; gap: 10px; }
-            .brand h1 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
-            .brand p { margin: 0; font-size: 0.72rem; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
-            .brand span { font-size: 0.72rem; color: var(--muted); }
-
-            .status {
-                margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 0.72rem;
+            .brand { display: flex; align-items: center; gap: 12px; }
+            .brand-mark {
+                width: 38px; height: 38px; border-radius: 11px;
+                display: grid; place-items: center;
+                color: #fff; background: linear-gradient(145deg, #12a394, #087267);
+                box-shadow: 0 7px 18px rgba(12,143,130,.18);
+                font-size: 20px; font-weight: 800;
             }
-            .status-item { display: flex; align-items: center; gap: 5px; }
-            .status-dot { width: 5px; height: 5px; border-radius: 1px; background: var(--muted); }
-            .status-dot.ok { background: var(--ok); }
-            .status-dot.bad { background: var(--bad); }
-            .status-label { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); text-transform: uppercase; }
-
-            .wrap { max-width: 700px; margin: 0 auto; padding: 30px 20px 60px; }
-
-            .kicker {
-                font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
-                color: var(--muted); margin: 0 0 6px;
+            .brand h1 { margin: 0; font-size: 18px; line-height: 1.1; letter-spacing: -.02em; }
+            .brand p { margin: 4px 0 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+            .status { display: flex; align-items: center; gap: 8px; }
+            .status-item {
+                height: 34px; display: flex; align-items: center; gap: 7px;
+                padding: 0 10px; border: 1px solid var(--line); border-radius: 999px;
+                background: #fff; font-size: 11px;
             }
-            h2 { font-size: 1.05rem; font-weight: 700; margin: 0 0 10px; }
-            h3 { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 8px; }
-            .hint { color: var(--muted); font-size: 0.82rem; margin: 0 0 14px; }
+            .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #aab4c1; box-shadow: 0 0 0 3px #f1f3f6; }
+            .status-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px #e5f4ef; }
+            .status-dot.bad { background: var(--bad); box-shadow: 0 0 0 3px #faeaea; }
+            .status-label { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 
+            .wrap { max-width: 1180px; margin: 0 auto; padding: 34px 28px 70px; }
+            .page-heading { margin-bottom: 22px; display: flex; align-items: end; justify-content: space-between; }
+            .page-heading h2 { margin: 3px 0 0; font-size: 26px; letter-spacing: -.03em; }
+            .kicker { margin: 0; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+            .prototype-pill {
+                border: 1px solid #dfe8ed; border-radius: 999px; background: #fff;
+                padding: 7px 11px; color: var(--muted); font-size: 11px; font-weight: 700;
+            }
+
+            .dashboard { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, .55fr); gap: 18px; align-items: start; }
             .section {
-                border-top: 1px solid var(--line);
-                padding-top: 16px;
-                margin-bottom: 26px;
+                background: #fff;
+                border: 1px solid var(--line);
+                border-radius: var(--radius);
+                box-shadow: 0 8px 28px rgba(20,33,61,.055);
+                padding: 22px;
+            }
+            .guidelines { grid-column: 1; }
+            .audio-card { grid-column: 2; grid-row: 1 / span 2; }
+            .section-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+            .section-head h3 { margin: 2px 0 5px; font-size: 17px; letter-spacing: -.01em; }
+            .hint { margin: 0; color: var(--muted); font-size: 13px; }
+            .section-icon {
+                flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px;
+                display: grid; place-items: center; background: var(--accent-soft);
+                color: var(--accent-dark); font-size: 16px; font-weight: 800;
             }
 
             .input-field {
-                width: 100%; border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 9px 11px; font-size: 0.95rem; background: #ffffff; color: var(--ink);
+                width: 100%; border: 1px solid var(--border); border-radius: 12px;
+                padding: 13px 14px; font-size: 14px; background: #fbfcfe; color: var(--ink);
+                resize: vertical; transition: .16s border, .16s box-shadow, .16s background;
             }
-            .input-field:focus { outline: none; border-color: var(--ink); }
-
+            .input-field::placeholder { color: #98a2b3; }
+            .input-field:focus { outline: none; border-color: #75beb6; background: #fff; box-shadow: 0 0 0 4px rgba(12,143,130,.09); }
             .controls { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
-            .controls label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
-
-            .segmented { display: flex; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: #f5f5f5; }
+            .controls label { font-size: 12px; color: var(--muted); font-weight: 700; }
+            .segmented { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: #f6f8fb; }
             .seg-btn {
-                border: 0; background: transparent; border-radius: 0; padding: 5px 9px; cursor: pointer;
-                color: var(--muted); font-weight: 600; font-size: 0.78rem;
+                border: 0; background: transparent; border-radius: 7px; padding: 6px 9px;
+                color: var(--muted); font-weight: 700; font-size: 12px;
             }
-            .seg-btn.active { background: #ffffff; color: var(--ink); border: 1px solid var(--ink); }
-
+            .seg-btn.active { background: #fff; color: var(--accent-dark); box-shadow: 0 1px 5px rgba(20,33,61,.12); }
             .btn {
-                border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 8px 14px; font-size: 0.88rem; font-weight: 600;
-                color: var(--ink); background: #ffffff; cursor: pointer;
+                border: 1px solid var(--border); border-radius: 10px;
+                min-height: 38px; padding: 8px 14px; font-size: 13px; font-weight: 750;
+                color: var(--ink); background: #fff; transition: .16s ease;
             }
-            .btn:hover { border-color: var(--ink); background: #f0f0f0; }
-            .btn:disabled { opacity: 0.55; cursor: default; }
-            .btn.primary { border-color: var(--ink); color: #ffffff; background: var(--ink); }
-            .btn.primary:hover { background: #1a1a1a; border-color: #1a1a1a; }
+            .btn:hover { border-color: #b9c5d2; background: #f8fafc; transform: translateY(-1px); }
+            .btn:disabled { opacity: .55; cursor: wait; transform: none; }
+            .btn.primary { border-color: var(--accent); color: #fff; background: var(--accent); box-shadow: 0 6px 14px rgba(12,143,130,.16); }
+            .btn.primary:hover { border-color: var(--accent-dark); background: var(--accent-dark); }
 
-            .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+            .examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
             .examples button {
-                border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 4px 9px; font-size: 0.75rem; color: var(--ink); background: #ffffff;
-                cursor: pointer; line-height: 1.4;
+                border: 1px solid var(--line); border-radius: 999px;
+                padding: 6px 10px; font-size: 11px; color: #4d6077; background: #fff;
             }
-            .examples button:hover { border-color: var(--ink); background: #f0f0f0; }
-
+            .examples button:hover { border-color: #91ccc5; color: var(--accent-dark); background: var(--accent-soft); }
             .error {
-                border: 1px solid var(--bad); border-radius: var(--radius);
-                background: #fdf3f3; color: var(--bad); font-size: 0.82rem;
-                padding: 9px 11px; margin-top: 12px; display: none;
+                border: 1px solid #f0caca; border-radius: 10px;
+                background: #fff6f6; color: var(--bad); font-size: 12px;
+                padding: 10px 12px; margin-top: 12px; display: none;
             }
             .error.visible { display: block; }
 
-            .answer { display: none; margin-top: 16px; padding: 14px 14px 10px 14px; background: #f7f7f7; border: 1px solid var(--line); border-left: 3px solid var(--ink); }
+            .answer { display: none; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 17px; }
             .answer.visible { display: block; }
-            .answer-head {
-                display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px;
-                border-bottom: 1px solid var(--line); padding-bottom: 6px;
-            }
+            .answer-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
             .status-badge {
-                font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-                padding: 2px 7px; border: 1px solid;
+                font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+                padding: 5px 8px; border: 1px solid; border-radius: 999px;
             }
-            .status-ok { color: var(--ok); border-color: var(--ok); background: #f4fbf3; }
-            .status-warn { color: var(--warn); border-color: var(--warn); background: #fdf8e8; }
-            .status-bad { color: var(--bad); border-color: var(--bad); background: #fdf3f3; }
-
+            .status-ok { color: var(--ok); border-color: #bcded5; background: #edf8f5; }
+            .status-warn { color: var(--warn); border-color: #ead49d; background: #fff8e7; }
+            .status-bad { color: var(--bad); border-color: #efc0c0; background: #fff2f2; }
             .answer-text {
-                padding-left: 12px; margin-bottom: 12px;
-                white-space: pre-wrap; font-size: 1rem; color: var(--ink); line-height: 1.6;
+                margin-bottom: 12px; white-space: pre-wrap;
+                font-size: 15px; color: var(--ink); line-height: 1.65;
             }
-            .answer-text.refusal { color: #4a3200; }
-            .cite { font-weight: 800; color: var(--ink); background: #e8e8e8; padding: 0 4px; }
-
-            .sources { border-top: 1px solid var(--line); padding-top: 10px; }
-            .sources h3 { margin-top: 0; }
-            .source {
-                border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 9px 11px; margin-bottom: 7px; background: #ffffff;
-            }
-            .source.cited { border-color: var(--ink); background: #fffbf0; box-shadow: none; }
-            .source-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 5px; }
-            .source-rank { font-weight: 800; color: var(--ink); font-size: 0.8rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; }
-            .source-meta { color: var(--muted); font-size: 0.72rem; font-weight: 500; }
-            .source-text { font-size: 0.82rem; color: var(--ink); white-space: pre-wrap; }
+            .answer-text.refusal { color: #66520d; }
+            .cite { color: var(--accent-dark); background: var(--accent-soft); border-radius: 4px; padding: 1px 4px; font-weight: 800; }
+            .sources { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+            .sources h3 { margin: 0 0 8px; color: var(--muted); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
+            .source { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 7px; background: #fff; }
+            .source.cited { border-color: #9bd0c9; background: #f8fcfb; }
+            .source-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
+            .source-rank { color: var(--accent-dark); font-size: 11px; font-weight: 800; }
+            .source-meta { color: var(--muted); font-size: 10px; }
+            .source-text { color: #3d4c63; font-size: 12px; white-space: pre-wrap; }
 
             .dropzone {
-                border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 18px; background: #f5f5f5; text-align: center;
-                cursor: pointer; transition: border-color 0.15s;
+                min-height: 150px; border: 1.5px dashed #b9c8d5; border-radius: 12px;
+                display: flex; flex-direction: column; align-items: center; justify-content: center;
+                background: #f9fbfd; text-align: center; cursor: pointer; transition: .16s ease;
             }
-            .dropzone:hover { border-color: var(--ink); }
-            .dropzone div:first-child { font-size: 1.6rem; color: var(--muted); margin-bottom: 7px; }            .dropzone #fileName { font-weight: 700; color: var(--ink); font-size: 0.88rem; margin-bottom: 5px; }
-            .dropzone small { color: var(--muted); font-size: 0.72rem; display: block; margin-top: 4px; }
-
+            .dropzone:hover { border-color: var(--accent); background: #f5fbfa; }
+            .dropzone-icon {
+                width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+                margin-bottom: 9px; color: var(--accent-dark); background: var(--accent-soft); font-size: 20px;
+            }
+            .dropzone #fileName { color: var(--ink); font-size: 13px; font-weight: 750; }
+            .dropzone small { color: var(--muted); font-size: 11px; margin-top: 3px; }
+            .audio-card .controls { display: grid; grid-template-columns: 1fr; }
+            .audio-card .controls input { max-width: none !important; }
+            .audio-card .controls .btn { width: 100%; }
             .audio-label {
-                border: 1px solid var(--border); border-radius: var(--radius);
-                padding: 10px 11px; background: #f5f5f5; text-align: center;
-                font-weight: 700; font-size: 0.88rem; color: var(--ink);
+                display: block; border: 1px solid var(--line); border-radius: 12px;
+                padding: 13px 11px; background: #f7f9fc; text-align: center;
+                font-weight: 800; font-size: 14px; letter-spacing: .06em; color: var(--ink);
             }
-            .audio-label.abnormal { border-color: var(--bad); color: var(--bad); background: #fdf3f3; }
-            .audio-label.normal { border-color: var(--ok); color: var(--ok); background: #f4fbf3; }
-
-            .metric-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.82rem; }
-            .metric-table td { border-bottom: 1px solid var(--line); padding: 7px 0; vertical-align: top; }
-            .metric-table td:first-child { color: var(--muted); width: 40%; font-weight: 500; }
-            .metric-table td:last-child { text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-weight: 700; color: var(--ink); }
+            .audio-label.abnormal { border-color: #efc0c0; color: var(--bad); background: #fff2f2; }
+            .audio-label.normal { border-color: #bcded5; color: var(--ok); background: #edf8f5; }
+            .metric-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12px; }
+            .metric-table td { border-bottom: 1px solid var(--line); padding: 9px 2px; vertical-align: top; }
+            .metric-table td:first-child { color: var(--muted); width: 44%; }
+            .metric-table td:last-child { text-align: right; font-weight: 750; color: var(--ink); overflow-wrap: anywhere; }
 
             footer {
-                border-top: 1px solid var(--line); margin-top: 30px; padding-top: 14px;
-                color: var(--muted); font-size: 0.7rem; text-align: center;
+                grid-column: 1 / -1; margin-top: 2px; color: #8a96a8;
+                font-size: 11px; text-align: center;
             }
-            footer span { border: 1px solid var(--border); border-radius: 2px; padding: 2px 7px; }
+            footer span { border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 6px 10px; }
 
+            @media (max-width: 860px) {
+                .topbar { padding: 0 18px; }
+                .status-item { display: none; }
+                .wrap { padding: 24px 16px 50px; }
+                .dashboard { grid-template-columns: 1fr; }
+                .guidelines, .audio-card { grid-column: 1; grid-row: auto; }
+            }
             @media (max-width: 560px) {
-                .topbar { padding: 12px 16px; }
-                .status { display: none; }
-                .wrap { padding: 20px 16px 48px; }
+                .topbar { height: 64px; }
+                .brand p { display: none; }
+                .page-heading { align-items: start; }
+                .prototype-pill { display: none; }
+                .page-heading h2 { font-size: 22px; }
+                .section { padding: 16px; }
+                .controls .segmented { order: -1; }
             }
         </style>
     </head>
     <body>
         <header class="topbar">
             <div class="brand">
-                <h1>CardioAgent</h1>
-                <p>Guideline Q&amp;A · PCG analysis</p>
-                <span>On-premise</span>
+                <div class="brand-mark">CA</div>
+                <div>
+                    <h1>CardioAgent</h1>
+                    <p>Clinical intelligence</p>
+                </div>
             </div>
             <nav class="status" aria-label="Service status">
-                <div class="status-item"><span class="status-dot" id="dot-llm"></span><span class="status-label" id="lbl-llm">—</span></div>
-                <div class="status-item"><span class="status-dot" id="dot-vec"></span><span class="status-label" id="lbl-vec">—</span></div>
-                <div class="status-item"><span class="status-dot" id="dot-audio"></span><span class="status-label" id="lbl-audio">—</span></div>
+                <div class="status-item"><span class="status-dot" id="dot-llm"></span><span class="status-label">LLM</span> <span id="lbl-llm">—</span></div>
+                <div class="status-item"><span class="status-dot" id="dot-vec"></span><span class="status-label">Vector</span> <span id="lbl-vec">—</span></div>
+                <div class="status-item"><span class="status-dot" id="dot-audio"></span><span class="status-label">Audio</span> <span id="lbl-audio">—</span></div>
             </nav>
         </header>
 
         <div class="wrap">
-            <section class="section">
-                <p class="kicker">Guidelines</p>
-                <h2>Ask a question</h2>
-                <p class="hint">Answers come only from the indexed ESC corpus. Each answer cites the excerpts it uses.</p>
+            <div class="page-heading">
+                <div>
+                    <p class="kicker">Clinical workspace</p>
+                    <h2>Decision support</h2>
+                </div>
+                <span class="prototype-pill">On-premise · Research prototype</span>
+            </div>
+            <main class="dashboard">
+            <section class="section guidelines">
+                <div class="section-head">
+                    <div>
+                        <h3>Guideline Q&amp;A</h3>
+                        <p class="hint">Search the indexed ESC corpus and receive cited, evidence-grounded answers.</p>
+                    </div>
+                    <div class="section-icon" aria-hidden="true">Aa</div>
+                </div>
                 <form id="askForm">
-                    <textarea id="question" class="input-field" rows="4" placeholder="e.g. When is surgery indicated in severe aortic regurgitation?" required aria-label="Clinical question"></textarea>
+                    <textarea id="question" class="input-field" rows="5" placeholder="Ask a clinical guideline question…" required aria-label="Clinical question"></textarea>
                     <div class="controls">
                         <label for="k">Excerpts</label>
                         <div class="segmented" role="radiogroup" aria-label="Number of excerpts">
@@ -286,19 +330,23 @@ html_content = """
                 </div>
             </section>
 
-            <section class="section">
-                <p class="kicker">Audio</p>
-                <h2>Analyse a PCG recording</h2>
-                <p class="hint">Upload a heart-sound WAV file for a normal / abnormal prediction from the trained ONNX model.</p>
+            <section class="section audio-card">
+                <div class="section-head">
+                    <div>
+                        <h3>PCG analysis</h3>
+                        <p class="hint">Classify a heart-sound recording.</p>
+                    </div>
+                    <div class="section-icon" aria-hidden="true">♡</div>
+                </div>
                 <form id="uploadForm">
                     <label for="pcgFile" id="dropZone" class="dropzone">
-                        <div>PCG</div>
+                        <div class="dropzone-icon" aria-hidden="true">↥</div>
                         <div id="fileName">Click to choose a WAV file</div>
                         <small>Accepts .wav only</small>
                         <input type="file" name="file" id="pcgFile" accept=".wav" required hidden>
                     </label>
                     <div class="controls" style="margin-top:14px">
-                        <input type="text" name="prompt" placeholder="Optional note…" class="input-field" style="max-width:260px; flex:1">
+                        <input type="text" name="prompt" placeholder="Optional recording note…" class="input-field" style="max-width:none">
                         <button type="submit" class="btn primary">Analyse</button>
                     </div>
                 </form>
@@ -320,6 +368,7 @@ html_content = """
             <footer>
                 <span>Research prototype — not a medical device. Verify critical decisions with clinical judgment.</span>
             </footer>
+            </main>
         </div>
 
         <script>
